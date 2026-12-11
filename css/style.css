@@ -563,3 +563,9 @@ a.gmini,a.gmini:hover{text-decoration:none;color:var(--text)}
 .wlogo span{color:var(--blue2)}
 .gbtn{display:flex;align-items:center;gap:10px}
 .gbtn .g{background:#fff;color:#1a73e8;border-radius:50%;width:22px;height:22px;display:inline-grid;place-items:center;font-weight:800;font-size:13px}
+
+/* phone top bar: Google account button */
+.macct{display:none;position:relative;font-weight:800;color:#1a73e8;background:#fff!important;padding:0;overflow:visible}
+.macct img{width:100%;height:100%;border-radius:inherit;object-fit:cover;display:block}
+.macct.on:after{content:"";position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:50%;background:#2ecc71;border:2px solid var(--bg)}
+@media (max-width:860px){ .macct{display:inline-grid;place-items:center} }

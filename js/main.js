@@ -311,6 +311,9 @@ function renderGsync() {
   else sub = acct ? '<small class="warn">Tap to reconnect</small>' : '<small class="warn">Sign in with Google</small>';
   const pic = acct?.picture ? `<img class="g av" src="${esc(acct.picture)}" alt="" referrerpolicy="no-referrer">` : '<span class="g">G</span>';
   $('#gsync').innerHTML = `${pic}<span>${acct ? esc(acct.email) : 'Google Calendar'}${sub}</span>`;
+  // phone top bar: your Google picture when signed in, a "G" otherwise (green dot = connected)
+  const m = $('#macct');
+  if (m) { m.innerHTML = acct?.picture ? `<img src="${esc(acct.picture)}" alt="" referrerpolicy="no-referrer">` : 'G'; m.classList.toggle('on', gcal.connected); m.title = acct ? acct.email : 'Sign in with Google'; }
   armReconnect();
 }
 
