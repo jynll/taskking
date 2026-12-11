@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#04060c">
+<title>TaskKing</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app" id="app">
+  <aside class="side">
+    <div class="logo"><i></i>Task<b>King</b></div>
+    <button class="btn pri" data-act="new-task">＋ New task</button>
+    <button class="btn ghost" data-act="new-routine">↻ New routine</button>
+    <button class="btn ghost vbtn" data-act="voice">🎤 Say it</button>
+    <nav class="nav">
+      <a href="#month" data-nav="cal">▦ &nbsp;Calendar</a>
+      <a href="#routines" data-nav="routines">↻ &nbsp;Routines</a>
+      <a href="#goals" data-nav="goals">🎯 &nbsp;Goals</a>
+      <a href="#progress" data-nav="progress">▮ &nbsp;Progress</a>
+    </nav>
+    <button class="remb" id="remb" data-act="reminders"></button>
+    <button class="gsync" id="gsync" data-act="google"></button>
+  </aside>
+
+  <main class="main" id="main">
+    <header class="top">
+      <h1 id="ttl"></h1>
+      <div class="calonly">
+        <div class="arrows"><button data-act="prev" aria-label="Previous">‹</button><button data-act="next" aria-label="Next">›</button></div>
+        <button class="todayb" data-act="today">Today</button>
+        <div class="seg"><a href="#month" data-v="month">Month</a><a href="#week" data-v="week">Week</a><a href="#day" data-v="day">Day</a></div>
+      </div>
+      <button class="ib micsm" data-act="voice" aria-label="Say it" title="Say it">🎤</button>
+    </header>
+    <div class="mtop">
+      <div class="logo"><i></i></div>
+      <h1 id="mttl"></h1>
+      <span class="calonly"><button class="ib" data-act="prev" aria-label="Previous">‹</button><button class="ib" data-act="next" aria-label="Next">›</button><button class="ib wide" data-act="today">Today</button></span><button class="ib" data-act="reminders" aria-label="Reminders">🔔</button><button class="ib micsm" data-act="voice" aria-label="Say it">🎤</button>
+    </div>
+    <div class="mseg calonly"><a href="#month" data-v="month">Month</a><a href="#week" data-v="week">Week</a><a href="#day" data-v="day">Day</a></div>
+
+    <section class="view" id="v-month">
+      <div class="dow"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+      <div class="mgrid" id="mgrid"></div>
+      <div class="mdetail" id="mdetail"></div>
+    </section>
+
+    <section class="view" id="v-week">
+      <div class="whead" id="whead"></div>
+      <div class="tl" id="wtl"></div>
+    </section>
+
+    <section class="view" id="v-day">
+      <div class="strip" id="strip"></div>
+      <div class="daywrap">
+        <div class="tlwrap" id="dscroll"><div class="tl day" id="dtl"></div></div>
+        <div class="todo" id="dtodo"></div>
+      </div>
+    </section>
+
+    <section class="view page" id="v-routines">
+      <div class="ph"><div><p>Your repeating schedule. Turn a routine off any time, and it leaves your calendar.</p></div>
+        <div class="phb"><button class="btn ghost mgoogle" data-act="google">G Google</button><button class="btn ghost" data-act="voice">🎤 Say it</button><button class="btn pri" data-act="new-routine">＋ New routine</button></div></div>
+      <div class="grid2" id="rlist"></div>
+    </section>
+
+    <section class="view page" id="v-goals">
+      <div class="ph"><div><p>Big targets made of small steps. Every finished step moves the ring.</p></div>
+        <div class="phb"><button class="btn ghost" data-act="voice" data-mode="goal">🎤 Say it</button><button class="btn goldb" data-act="new-goal">＋ New goal</button></div></div>
+      <div id="glist"></div>
+    </section>
+
+    <section class="view page" id="v-progress"></section>
+
+    <div class="toast" id="toast"></div>
+    <button class="mini" id="mini" data-act="open-timer" aria-label="Open focus timer"><span id="miniCube" style="--s:22px"><span class="scene"><span class="cube"><span class="face f1"><span class="fill"></span></span><span class="face f2"><span class="fill"></span></span><span class="face f3"><span class="fill"></span></span><span class="face f4"><span class="fill"></span></span><span class="face f5"></span><span class="face f6"></span></span></span></span><span class="mt"><b>--:--</b><small></small></span></button>
+  </main>
+
+  <aside class="right" id="right"></aside>
+</div>
+
+<nav class="bottom">
+  <a href="#month" data-nav="cal"><i>▦</i>Calendar</a>
+  <a href="#routines" data-nav="routines"><i>↻</i>Routines</a>
+  <button class="fab" data-act="new-task" aria-label="New task">＋</button>
+  <a href="#goals" data-nav="goals"><i>🎯</i>Goals</a>
+  <a href="#progress" data-nav="progress"><i>▮</i>Progress</a>
+</nav>
+
+<div class="overlay" id="modal"><div class="card" id="mcard"></div></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
