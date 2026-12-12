@@ -43,7 +43,7 @@ export async function connect({ quiet = false } = {}) {
       client_id: clientId(),
       scope: SCOPE,
       include_granted_scopes: true,
-      ...(hint ? { login_hint: hint } : {}),
+      ...(quiet && hint ? { login_hint: hint } : {}),
       callback: r => {
         if (r.error) return rej(new Error(r.error_description || r.error));
         if (!google.accounts.oauth2.hasGrantedAllScopes(r, CAL_SCOPE)) return rej(new Error('TaskKing needs permission to your Google Calendar. Tick the Calendar box when Google asks.'));
@@ -56,7 +56,8 @@ export async function connect({ quiet = false } = {}) {
       },
       error_callback: e => rej(new Error(e?.type === 'popup_closed' ? 'The Google window was closed.' : e?.type === 'popup_failed_to_open' ? 'Your browser blocked the Google window. Allow pop-ups for TaskKing.' : e?.message || 'Google sign-in was closed.')),
     });
-    client.requestAccessToken(quiet ? { prompt: '' } : {});
+    // signing in by hand: always let the person pick which Google account to use
+    client.requestAccessToken(quiet ? { prompt: '' } : { prompt: 'select_account' });
   });
   try {
     const u = await (await authFetch('https://www.googleapis.com/oauth2/v3/userinfo')).json();

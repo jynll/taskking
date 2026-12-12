@@ -2,7 +2,7 @@ import { state, save, uid, onSave } from './store.js';
 import * as D from './dates.js';
 import { routineOn, repeatLabel, CATS } from './schedule.js';
 import { gcal, connect, disconnect, fetchRange, syncAll, clientId, account } from './gcal.js';
-import { sync, start as startDrive, queuePush, onRemoteChange } from './drive.js';
+import { sync, start as startDrive, queuePush, onRemoteChange, flush, forget } from './drive.js';
 import { CLIENT_ID } from './config.js';
 import * as T from './timer.js';
 import { cleanText, summarizeDay, MOODS } from './ai.js';
@@ -540,7 +540,14 @@ function googleModal() {
       try { closeModal(); await signIn(); toast('Google Calendar connected ✓'); }
       catch (err) { card.querySelector('#ferr').textContent = err.message; e.target.disabled = false; e.target.textContent = 'Try again'; }
     });
-    card.querySelector('[data-disc]')?.addEventListener('click', () => { disconnect(); closeModal(); render(); toast('Signed out of Google on this device'); });
+    card.querySelector('[data-disc]')?.addEventListener('click', async e => {
+      e.currentTarget.disabled = true; e.currentTarget.textContent = 'Saving…';
+      const synced = gcal.drive && state.owner;
+      if (synced) await flush();
+      disconnect(); if (synced) forget();
+      closeModal(); render(); toast(synced ? 'Signed out · your data is saved in your Google account' : 'Signed out of Google on this device');
+      if (synced) welcomeModal();
+    });
     card.querySelector('[data-sync]')?.addEventListener('click', async () => { closeModal(); await afterConnect(); toast('Synced with Google ✓'); });
   });
 }

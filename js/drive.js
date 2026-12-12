@@ -1,6 +1,6 @@
 // Keeps TaskKing's data the same on every device, through a hidden file in the person's own Google Drive
 // (the "app data" folder: only TaskKing can see it, and it does not show in their Drive).
-import { state, save, replaceState, seed } from './store.js';
+import { state, save, replaceState, seed, hasData } from './store.js';
 import { gcal, authFetch, tokenValid } from './gcal.js';
 
 const FILES = 'https://www.googleapis.com/drive/v3/files';
@@ -67,10 +67,10 @@ async function run(fn) {
 }
 
 /**
- * After signing in. Decides whose data wins:
+ * After signing in. Each Google account has its own TaskKing data. Decides which copy wins:
  * - same account as before on this device: the newer copy wins;
- * - first sign-in on this device: Google's copy wins if this device has nothing of its own yet,
- *   otherwise `ask()` lets the person choose ('google' or 'device').
+ * - another account's data on this device: it is put away and this account's data is loaded;
+ * - first sign-in here: whichever side has something wins; if both do, `ask()` lets the person choose.
  */
 export function start(ask) {
   if (!ready()) { sync.state = gcal.connected ? 'nodrive' : 'off'; return Promise.resolve(); }
@@ -80,14 +80,24 @@ export function start(ask) {
     const f = await findFile();
     if (!f) { state.owner = email; save(); await writeFile(); return; }
     const sameOwner = state.owner && state.owner === email;
-    let useGoogle;
+    let useGoogle, remote = null;
     if (sameOwner) useGoogle = f.stamp > state.updatedAt;
-    else if (!state.updatedAt) useGoogle = true;
-    else useGoogle = (await ask()) === 'google';
-    if (useGoogle) { take({ ...(await readFile()), owner: email }); }
+    else {
+      remote = await readFile();
+      useGoogle = !hasData(state) ? true : !hasData(remote) ? false : (await ask()) === 'google';
+    }
+    if (useGoogle) { take({ ...(remote || await readFile()), owner: email }); }
     else { state.owner = email; save(true); await writeFile(); }
   });
 }
+
+/** Send anything not yet saved to Drive right now (before signing out). */
+export async function flush() {
+  clearTimeout(timer);
+  if (ready() && state.owner) { try { await writeFile(); } catch { /* keep the local copy */ } }
+}
+/** Signed out: this device goes back to an empty planner (the data stays in that Google account). */
+export function forget() { fileId = null; remoteStamp = 0; replaceState(seed()); sync.state = 'off'; sync.at = null; }
 
 /** Called on every real change: send it to Drive a moment later. */
 export function queuePush() {
