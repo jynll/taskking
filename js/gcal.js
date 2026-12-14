@@ -6,7 +6,7 @@ import { CLIENT_ID } from './config.js';
 
 const CAL_SCOPE = 'https://www.googleapis.com/auth/calendar.events', DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const SCOPE = `openid email profile ${CAL_SCOPE} ${DRIVE_SCOPE}`;
-/** The Client ID in use: the one built into TaskKing, or one typed in the setup window. */
+/** The Client ID in use: the one built into TasKing, or one typed in the setup window. */
 export const clientId = () => state.settings.clientId || CLIENT_ID;
 const API = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
 const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -14,7 +14,7 @@ const BYDAY = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
 
 export const gcal = { events: {}, connected: false, lastSync: null, error: null, busy: false, user: null, drive: false };
 let token = null, exp = 0;
-// remembered on this device: the Google account that signed in last (so TaskKing can reconnect by itself)
+// remembered on this device: the Google account that signed in last (so TasKing can reconnect by itself)
 export const account = () => { try { return JSON.parse(localStorage.getItem('tk.acct')); } catch { return null; } };
 
 try {
@@ -33,7 +33,7 @@ function loadGis() {
   });
 }
 
-/** Sign in with Google. `quiet` = the person already allowed TaskKing, so Google only flashes and closes. */
+/** Sign in with Google. `quiet` = the person already allowed TasKing, so Google only flashes and closes. */
 export async function connect({ quiet = false } = {}) {
   if (!clientId()) throw new Error('Add your Google Client ID first.');
   await loadGis();
@@ -46,7 +46,7 @@ export async function connect({ quiet = false } = {}) {
       ...(quiet && hint ? { login_hint: hint } : {}),
       callback: r => {
         if (r.error) return rej(new Error(r.error_description || r.error));
-        if (!google.accounts.oauth2.hasGrantedAllScopes(r, CAL_SCOPE)) return rej(new Error('TaskKing needs permission to your Google Calendar. Tick the Calendar box when Google asks.'));
+        if (!google.accounts.oauth2.hasGrantedAllScopes(r, CAL_SCOPE)) return rej(new Error('TasKing needs permission to your Google Calendar. Tick the Calendar box when Google asks.'));
         token = r.access_token;
         exp = Date.now() + (Number(r.expires_in || 3600) - 60) * 1000;
         gcal.drive = google.accounts.oauth2.hasGrantedAllScopes(r, DRIVE_SCOPE);
@@ -54,7 +54,7 @@ export async function connect({ quiet = false } = {}) {
         gcal.connected = true; gcal.error = null;
         res();
       },
-      error_callback: e => rej(new Error(e?.type === 'popup_closed' ? 'The Google window was closed.' : e?.type === 'popup_failed_to_open' ? 'Your browser blocked the Google window. Allow pop-ups for TaskKing.' : e?.message || 'Google sign-in was closed.')),
+      error_callback: e => rej(new Error(e?.type === 'popup_closed' ? 'The Google window was closed.' : e?.type === 'popup_failed_to_open' ? 'Your browser blocked the Google window. Allow pop-ups for TasKing.' : e?.message || 'Google sign-in was closed.')),
     });
     // signing in by hand: always let the person pick which Google account to use
     client.requestAccessToken(quiet ? { prompt: '' } : { prompt: 'select_account' });
@@ -97,7 +97,7 @@ async function api(url, opt = {}) {
   return r.json();
 }
 
-/** Read Google events (not created by TaskKing) in [from, to). */
+/** Read Google events (not created by TasKing) in [from, to). */
 export async function fetchRange(from, to) {
   const q = new URLSearchParams({ timeMin: from.toISOString(), timeMax: to.toISOString(), singleEvents: 'true', orderBy: 'startTime', maxResults: '2500' });
   const d = await api(API + '?' + q);
@@ -190,7 +190,7 @@ async function syncOverride(key, o) {
   o.dirty = false;
 }
 
-/** Push every change made in TaskKing to Google Calendar. */
+/** Push every change made in TasKing to Google Calendar. */
 export async function syncAll() {
   if (!gcal.connected || gcal.busy) return;
   gcal.busy = true;

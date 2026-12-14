@@ -139,7 +139,8 @@ export function localParse(raw, routines = [], goals = []) {
   const now = new Date(), nowMin = now.getHours() * 60 + now.getMinutes();
   const items = [];
   for (const c of clauses) {
-    const isGoal = /\b(i want to|i wanna|my (?:main )?goal|goal is|i plan to|i'm aiming|target is|gusto kong)\b/.test(c) && (/\b(in|within) \d+ (days?|weeks?|months?|years?)\b|\bby\b|\bgoal\b|\bmonetiz|\breach|\bearn|\bsave|\blose|\bpost\b|\bfinish|\bpush\b/.test(c));
+    const isGoal = (/\b(i want to|i wanna|my (?:main )?goal|goal is|i plan to|i'm aiming|target is|gusto kong)\b/.test(c)
+      || (/\b(in|within) (\d+|a|one|two|three|six) (days?|weeks?|months?|years?)\b|\bby (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/.test(c) && /\b(monetiz|grow|reach|earn|launch|finish|build|channel|subscribers?|followers?|lose|save)/.test(c) && !/\b\d{1,2}(:\d\d)?\s*(am|pm)\b|\bevery\b/.test(c))) && (/\b(in|within) \d+ (days?|weeks?|months?|years?)\b|\bby\b|\bgoal\b|\bmonetiz|\breach|\bearn|\bsave|\blose|\bpost\b|\bfinish|\bpush\b/.test(c));
     if (isGoal) {
       const deadline = parseDeadline(c);
       let name = c.replace(/\b(?:i want to|i wanna|my (?:main )?goal is(?: to)?|goal is(?: to)?|i plan to|i'm aiming to|target is(?: to)?|gusto kong)\b/, ' ')

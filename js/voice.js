@@ -1,13 +1,17 @@
 // Speech-to-text with the browser's built-in speech recognition (Chrome, Edge, Android, newer Safari).
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-export const speechSupported = !!SR;
+// Opera (and Brave) show the speech API but have no speech service behind it, so it always fails.
+const blocked = !!window.opr || /\bOPR\/|\bOPX\//.test(navigator.userAgent) || !!navigator.brave;
+export const speechSupported = !!SR && !blocked;
+const WIN = /Windows/.test(navigator.userAgent), PHONE = /Android|iPhone|iPad/.test(navigator.userAgent);
+export const NO_VOICE = `This browser can't turn speech into text. ${WIN ? 'Click the box below and press Windows key + H to talk (Windows voice typing),' : PHONE ? 'Tap the box below and use the 🎤 on your keyboard,' : 'Type below,'} or open TasKing in Chrome or Edge.`;
 
 const ERRORS = {
   'not-allowed': 'Microphone is blocked. Allow the microphone for this site in your browser and try again.',
   'service-not-allowed': 'Speech service is blocked in this browser.',
   'no-speech': 'No speech heard. Tap the mic and talk.',
   'audio-capture': 'No microphone found.',
-  network: 'Speech-to-text needs an internet connection.',
+  network: 'Speech service is not available in this browser. Type below, or use Chrome or Edge.',
 };
 
 /**
@@ -15,7 +19,7 @@ const ERRORS = {
  * Returns a stop() function. onEnd(finalText) runs when listening stops.
  */
 export function listen({ onText, onEnd, onError, lang }) {
-  if (!SR) { onError?.('Voice typing is not supported in this browser. Try Chrome or Edge.'); return () => {}; }
+  if (!speechSupported) { onError?.(NO_VOICE); onEnd?.(''); return () => {}; }
   const r = new SR();
   r.lang = lang || navigator.language || 'en-US';
   r.continuous = true;

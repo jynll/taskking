@@ -4,9 +4,10 @@ import { routineOn, repeatLabel, CATS } from './schedule.js';
 import { gcal, connect, disconnect, fetchRange, syncAll, clientId, account } from './gcal.js';
 import { sync, start as startDrive, queuePush, onRemoteChange, flush, forget } from './drive.js';
 import { CLIENT_ID } from './config.js';
+import { owlSVG } from './owl.js';
 import * as T from './timer.js';
 import { cleanText, summarizeDay, MOODS } from './ai.js';
-import { listen, speechSupported } from './voice.js';
+import { listen, speechSupported, NO_VOICE } from './voice.js';
 import { goalProgress, daysLeft, suggestSteps } from './goals.js';
 import { parseCommand } from './command.js';
 
@@ -18,7 +19,8 @@ const pxPerHour = () => isMobile() ? 44 : 48;
 
 let view = 'month';
 let cur = D.today();          // the date the calendar is looking at
-let pMode = 'week', pAnchor = null;   // which week / month the Progress page shows
+let pMode = 'week', pAnchor = null;
+let rkDays = 14;   // Routines page: how many days the "kept" grid shows   // which week / month the Progress page shows
 const REM_OPTS = [[0, 'Off'], [5, '5 min'], [10, '10 min'], [15, '15 min'], [30, '30 min'], [60, '1 hour']];
 
 /* ------------------------------------------------------------------ data */
@@ -69,7 +71,7 @@ const isLive = (i, d) => {
 
 function parseHash() {
   const [v, date] = location.hash.slice(1).split('/');
-  view = ['month', 'week', 'day', 'routines', 'goals', 'progress'].includes(v) ? v : (state.settings.lastCal || 'month');
+  view = ['month', 'week', 'day', 'routines', 'goals', 'progress', 'reminders'].includes(v) ? v : (state.settings.lastCal || 'month');
   if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) cur = D.fromIso(date);
 }
 function go(v, d = cur) { cur = d; const h = `#${v}/${D.iso(d)}`; if (location.hash === h) render(); else location.hash = h; }
@@ -78,7 +80,7 @@ addEventListener('hashchange', () => { parseHash(); render(); });
 /* ------------------------------------------------------------- rendering */
 
 function render() {
-  const cal = !['routines', 'goals', 'progress'].includes(view);
+  const cal = !['routines', 'goals', 'progress', 'reminders'].includes(view);
   if (cal && state.settings.lastCal !== view && !(isMobile() && view === 'day' && D.sameDay(cur, D.today()))) { state.settings.lastCal = view; save(true); }
   $$('[data-nav=cal]').forEach(a => a.href = `#${state.settings.lastCal || 'month'}/${D.iso(cur)}`);
   $('#app').classList.toggle('wide', !cal);
@@ -86,15 +88,16 @@ function render() {
   $$('[data-v]').forEach(a => { a.classList.toggle('on', a.dataset.v === view); a.href = `#${a.dataset.v}/${D.iso(cur)}`; });
   $$('[data-nav]').forEach(a => a.classList.toggle('on',
     (a.dataset.nav === 'cal' && cal && !(isMobile() && view === 'day' && D.sameDay(cur, D.today()))) ||
-    (a.dataset.nav === 'routines' && view === 'routines') || (a.dataset.nav === 'goals' && view === 'goals') || (a.dataset.nav === 'progress' && view === 'progress') ||
+    (a.dataset.nav === 'routines' && view === 'routines') || (a.dataset.nav === 'goals' && view === 'goals') || (a.dataset.nav === 'progress' && view === 'progress') || (a.dataset.nav === 'reminders' && view === 'reminders') ||
     (a.dataset.nav === 'today' && view === 'day' && D.sameDay(cur, D.today()))));
-  const t = title(); $('#ttl').textContent = t; $('#mttl').textContent = t; document.title = `${t} · TaskKing`;
+  const t = title(); $('#ttl').textContent = t; $('#mttl').textContent = t.replace(/\b(January|February|March|April|May|June|July|August|September|October|November|December|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/g, w => w.slice(0, 3)); document.title = `${t} · TasKing`;
   if (view === 'month') renderMonth();
   if (view === 'week') renderWeek();
   if (view === 'day') renderDay();
   if (view === 'routines') renderRoutines();
   if (view === 'goals') renderGoals();
   if (view === 'progress') renderProgress();
+  if (view === 'reminders') renderReminders();
   renderRemb();
   renderRight();
   renderGsync();
@@ -110,7 +113,7 @@ function title() {
       : `${D.MON3[s.getMonth()]} ${s.getDate()} – ${D.MON3[e.getMonth()]} ${e.getDate()}, ${e.getFullYear()}`;
   }
   if (view === 'day') return cur.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
-  return view === 'goals' ? 'Goals' : view === 'progress' ? 'Progress' : 'Routines';
+  return view === 'goals' ? 'Goals' : view === 'progress' ? 'Progress' : view === 'reminders' ? 'Reminders' : 'Routines';
 }
 
 function monthRange() {
@@ -141,7 +144,7 @@ function renderMonth() {
   $('#mgrid').innerHTML = h;
   // mobile: list of the selected day under the grid
   const items = itemsFor(cur);
-  $('#mdetail').innerHTML = `<div class="lbl">${cur.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}${D.sameDay(cur, tdy) ? ' · Today' : ''}</div>`
+  $('#mdetail').innerHTML = `<div class="owlmini"><button class="o" data-act="owl-next" aria-label="Next message">${owlSVG(58)}</button><div class="bubble" id="owlmsg2">${owlHTML}</div></div><div class="lbl">${cur.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}${D.sameDay(cur, tdy) ? ' · Today' : ''}</div>`
     + (cur < tdy ? `<button class="btn ghost refl" data-act="past-day" data-date="${D.iso(cur)}">✦ See what you did · summary</button><button class="btn ghost refl" data-act="new-task" data-date="${D.iso(cur)}">＋ Add what you did</button>` : '')
     + (items.length ? items.map(i => taskRow(i, cur)).join('') : `<div class="empty">Nothing planned. Tap ＋ to add a task.</div>`);
 }
@@ -274,15 +277,74 @@ $('#dscroll').addEventListener('scroll', () => {
   el.scrollTop = top;
 }, { passive: true });
 
+/* Right panel: goal rings (goals running on the day you look at) + King the owl. */
 function renderRight() {
-  const t = D.today(), items = itemsFor(t), mine = items.filter(i => i.kind !== 'gcal');
-  const done = mine.filter(i => i.done).length, pct = mine.length ? Math.round(done / mine.length * 100) : 0;
-  $('#right').innerHTML = `${mainGoalMini()}<h2>Today<small>${t.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</small></h2>
-    <div class="stat"><b>${done} of ${mine.length}</b> done today${pct === 100 && mine.length ? ' <span class="gold">· all done ★</span>' : ''}<div class="bar"><i style="width:${pct}%"></i></div></div>
-    ${prevSuggestions(D.iso(t))}
-    ${items.length ? items.map(i => taskRow(i, t)).join('') : '<div class="empty">Nothing planned today.</div>'}
-    <button class="btn ghost" data-act="new-task" data-date="${D.iso(t)}">＋ Add task for today</button>
-    <button class="btn ghost" data-act="reflect-day" data-date="${D.iso(t)}">📝 Reflect on today</button>`;
+  const r = $('#right');
+  if (!r.querySelector('#rgoals')) {
+    r.innerHTML = `<div id="rgoals"></div><div class="owlbox" id="owlbox"><div class="bubble" id="owlmsg"></div><button class="owlwrap" data-act="owl-next" aria-label="King the owl: next message">${owlSVG(118)}</button></div>`;
+    owlTick(true);
+  }
+  const html = goalRingsHTML();
+  const g = $('#rgoals'); if (g._html !== html) { g.innerHTML = html; g._html = html; }
+}
+
+function activeGoals(day) {
+  const iso = D.iso(day);
+  return state.goals.filter(g => (g.createdOn || '0') <= iso && (!g.deadline || g.deadline >= iso || goalProgress(g).pct < 100))
+    .sort((a, b) => (a.type === 'main' ? 0 : 1) - (b.type === 'main' ? 0 : 1) || (a.deadline || '9').localeCompare(b.deadline || '9'));
+}
+function ringSVG(pct, size, stroke, color) {
+  const r = (size - stroke) / 2, c = 2 * Math.PI * r;
+  return `<svg class="pring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="#18223d" stroke-width="${stroke}"/>
+    <circle class="arc" cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-linecap="round" style="--c:${c.toFixed(1)}" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${(c * (1 - pct / 100)).toFixed(1)}" transform="rotate(-90 ${size / 2} ${size / 2})"/></svg>`;
+}
+function goalRingsHTML() {
+  const day = cur && ['month', 'week', 'day'].includes(view) ? cur : D.today();
+  const list = activeGoals(day);
+  const when = D.sameDay(day, D.today()) ? 'today' : day.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  if (!list.length) return `<h3 class="rh3">Goals <small>${when}</small></h3><button class="gmini" data-act="new-goal"><small>★ Main goal</small><b>Set your main goal</b><em>e.g. “Monetize my YouTube channel in 1 month”</em></button>`;
+  const left = g => { const l = daysLeft(g); return l == null ? 'No deadline' : l > 1 ? `${l} days left` : l === 1 ? '1 day left' : l === 0 ? 'Due today' : 'Late'; };
+  const next = g => g.steps.find(s => !s.done);
+  const [main, ...rest] = list[0].type === 'main' ? list : [null, ...list];
+  let h = `<h3 class="rh3">Goals <small>${when}</small></h3>`;
+  if (main) { const p = goalProgress(main), n = next(main);
+    h += `<a class="gbig" href="#goals"><div class="rw">${ringSVG(p.pct, 92, 10, '#ffd23f')}<b>${p.pct}%</b></div>
+      <div><small>★ Main goal</small><strong>${esc(main.name)}</strong><em>${p.done} of ${p.total} steps · ${left(main)}</em>${n ? `<span class="nx">Next: ${esc(n.name)}${n.date ? ` · ${fmtDay(n.date)}` : ''}</span>` : ''}</div></a>`; }
+  if (rest.length) h += `<div class="gsmall">${rest.slice(0, 4).map(g => { const p = goalProgress(g);
+    return `<a class="gs" href="#goals" title="${esc(g.name)}"><div class="rw">${ringSVG(p.pct, 58, 7, '#2f7bff')}<b>${p.pct}%</b></div><span>${esc(g.name)}</span><em>${left(g)}</em></a>`; }).join('')}</div>`;
+  return h;
+}
+
+/* King the owl: cheers you on and reminds you of what is next. */
+const BOOSTS = ['Small steps every day build a kingdom. 👑', 'You don’t need to be perfect, just consistent.', 'Future you is watching. Make them proud.',
+  'Kaya mo ’yan! One task at a time.', 'Discipline is choosing what you want most over what you want now.', 'Done is better than perfect. Start the next one.',
+  'Kings and queens keep their promises, especially to themselves.', 'Focus on the next 25 minutes. That’s all.'];
+let owlI = -1, owlTimer = null, owlHTML = '';
+function owlMessages() {
+  const t = D.today(), now = new Date(), nm = now.getHours() * 60 + now.getMinutes(), h = now.getHours();
+  const items = itemsFor(t).filter(i => i.kind !== 'gcal'), timed = items.filter(i => !i.allDay && i.start);
+  const done = items.filter(i => i.done).length, first = (gcal.user?.name || account()?.name || '').split(' ')[0];
+  const out = [];
+  out.push({ text: `${h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'}${first ? `, <b>${esc(first)}</b>` : ''}! ${items.length ? `You have <b>${items.length}</b> thing${items.length > 1 ? 's' : ''} today.` : 'Nothing planned yet. Add one small win.'}`, act: items.length ? null : { label: '＋ Add a task', a: 'new-task' } });
+  const live = timed.find(i => isLive(i, t));
+  if (live) out.push({ text: `You’re on <b>${esc(live.name)}</b> right now. Finish strong! 💪`, act: { label: '▶ Focus timer', a: 'owl-timer', key: live.key } });
+  const nx = timed.filter(i => !i.done && D.toMin(i.start) > nm).sort((a, b) => D.toMin(a.start) - D.toMin(b.start))[0];
+  if (nx) { const m = D.toMin(nx.start) - nm; out.push({ text: `Next up: <b>${esc(nx.name)}</b> at ${D.fmt12(nx.start)} <span class="dim">(in ${fmtMins(m)})</span>. You’ve got this.` }); }
+  if (items.length) out.push(done === items.length ? { text: `All <b>${done}</b> done today! You kept every promise. 👑`, cheer: true } : { text: `<b>${done} of ${items.length}</b> done today. Every check counts. ✓` });
+  const step = state.goals.flatMap(g => g.steps.filter(s => !s.done && s.date === D.iso(t)).map(s => ({ g, s })))[0];
+  if (step) out.push({ text: `Goal step for today: <b>${esc(step.s.name)}</b>. It moves “${esc(step.g.name)}” forward.` });
+  const best = state.routines.filter(r => r.active).map(r => ({ r, n: streak(r) })).sort((a, b) => b.n - a.n)[0];
+  if (best?.n >= 2) out.push({ text: `🔥 <b>${best.n} in a row</b> on ${esc(best.r.name)}. Don’t break the chain!` });
+  if (h >= 20 && !state.reflections[`day|${D.iso(t)}`]) out.push({ text: 'Before bed, tell me how your day went.', act: { label: '📝 Reflect', a: 'reflect-day' } });
+  out.push({ text: BOOSTS[Math.floor(Date.now() / 864e5 + out.length) % BOOSTS.length] });
+  return out;
+}
+function owlTick(first = false) {
+  const msgs = owlMessages(); owlI = (owlI + 1) % msgs.length; const m = msgs[owlI];
+  const html = owlHTML = `<p>${m.text}</p>${m.act ? `<button class="btn ghost sm" data-act="${m.act.a}"${m.act.key ? ` data-key="${esc(m.act.key)}"` : ''} data-date="${D.iso(D.today())}">${m.act.label}</button>` : ''}`;
+  for (const id of ['#owlmsg', '#owlmsg2']) { const b = $(id); if (!b) continue; b.innerHTML = html; b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
+  $$('.owlbox .owl, .owlmini .owl').forEach(o => { o.classList.toggle('cheer', !!m.cheer); if (!first) { o.classList.remove('talk'); void o.getBoundingClientRect(); o.classList.add('talk'); } });
+  clearTimeout(owlTimer); owlTimer = setTimeout(() => owlTick(), 9000);
 }
 
 function renderRoutines() {
@@ -297,6 +359,43 @@ function renderRoutines() {
       ${days}
       <div class="rmeta"><span>${repeatLabel(r)} · ${D.dur(r.start, r.end)}</span>${sync}<button class="lk" data-act="open-item">Edit</button></div></div>`;
   }).join('') : '<div class="empty">No routines yet. Add your first one.</div>';
+  renderKept();
+}
+
+/** Routines page: did I do my routines? Rows = routines, columns = days, with % kept and streak. */
+function renderKept() {
+  const t = D.today(), list = state.routines.filter(r => r.active);
+  let from = D.addDays(t, -(rkDays - 1));
+  if (D.iso(from) < state.createdOn) from = D.fromIso(state.createdOn);
+  const days = []; for (let d = from; d <= t; d = D.addDays(d, 1)) days.push(d);
+  if (!list.length || !days.length) { $('#rkept').innerHTML = ''; return; }
+  const now = new Date(), nm = now.getHours() * 60 + now.getMinutes();
+  let allDue = 0, allDone = 0;
+  const rows = list.map(r => {
+    let due = 0, done = 0;
+    const cells = days.map(d => {
+      const iso = D.iso(d), label = `${r.name} · ${d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}`;
+      if (!routineOn(r, d) || iso < (r.since || '')) return `<i class="k ns" title="${esc(label)} · not scheduled"></i>`;
+      const ok = !!state.done[`${r.id}|${iso}`];
+      const ov = state.overrides[`${r.id}|${iso}`], end = D.toMin((ov || r).end), st = D.toMin((ov || r).start);
+      const pending = !ok && D.sameDay(d, t) && (end <= st ? true : nm < end);
+      if (!pending) { due++; if (ok) done++; }
+      return `<i class="k ${ok ? 'ok' : pending ? 'pend' : 'miss'}" title="${esc(label)} · ${ok ? 'done ✓' : pending ? 'still to do today' : 'missed'}"></i>`;
+    }).join('');
+    allDue += due; allDone += done;
+    const pct = due ? Math.round(done / due * 100) : null, s = streak(r);
+    return `<div class="kname" title="${esc(r.name)}">${r.priority ? '★ ' : ''}${esc(r.name)}</div>${cells}
+      <div class="kpct"><div class="kbar"><i style="width:${pct ?? 0}%"></i></div><em>${pct == null ? '–' : pct + '%'}</em>${s >= 2 ? `<span class="fire" title="${s} in a row">🔥${s}</span>` : ''}</div>`;
+  }).join('');
+  const head = `<div></div>${days.map(d => `<div class="kd${D.sameDay(d, t) ? ' td' : ''}">${D.DOW1[D.wd(d)]}<b>${d.getDate()}</b></div>`).join('')}<div class="kd">Kept</div>`;
+  const pctAll = allDue ? Math.round(allDone / allDue * 100) : null;
+  $('#rkept').innerHTML = `<div class="chartcard kept2">
+    <div class="kh"><h3>Did I keep my routines?</h3>
+      <div class="seg pseg">${[[7, '7 days'], [14, '14 days'], [30, '30 days']].map(([n, l]) => `<a href="#routines" data-act="rk-days" data-n="${n}" class="${rkDays === n ? 'on' : ''}">${l}</a>`).join('')}</div></div>
+    <p class="ksum">${pctAll == null ? 'Your first days are still running. Check off your routines and the squares fill up.' : `You kept <b>${allDone} of ${allDue}</b> routine promises <b class="${pctAll >= 80 ? 'good' : ''}">(${pctAll}%)</b> ${days.length > 1 ? `in the last ${days.length} days` : 'today'}.`}</p>
+    <div class="kscroll"><div class="kgrid" style="grid-template-columns:minmax(110px,170px) repeat(${days.length}, 22px) 120px">${head}${rows}</div></div>
+    <div class="legend"><span><i class="k ok"></i>Done</span><span><i class="k miss"></i>Missed</span><span><i class="k pend"></i>Still to do today</span><span><i class="k ns"></i>Not scheduled</span></div>
+  </div>`;
 }
 
 function renderGsync() {
@@ -310,7 +409,7 @@ function renderGsync() {
     : `<small class="ok">● ${gcal.drive ? 'Synced' : 'Calendar synced'} ${t(sync.at || gcal.lastSync)}</small>`;
   else sub = acct ? '<small class="warn">Tap to reconnect</small>' : '<small class="warn">Sign in with Google</small>';
   const pic = acct?.picture ? `<img class="g av" src="${esc(acct.picture)}" alt="" referrerpolicy="no-referrer">` : '<span class="g">G</span>';
-  $('#gsync').innerHTML = `${pic}<span>${acct ? esc(acct.email) : 'Google Calendar'}${sub}</span>`;
+  $('#gsync').innerHTML = `${pic}<span class="gname" title="${acct ? esc(acct.email) : ''}"><span class="em">${acct ? esc(acct.email.split('@')[0]) : 'Google Calendar'}</span>${sub}</span>`;
   // phone top bar: your Google picture when signed in, a "G" otherwise (green dot = connected)
   const m = $('#macct');
   if (m) { m.innerHTML = acct?.picture ? `<img src="${esc(acct.picture)}" alt="" referrerpolicy="no-referrer">` : 'G'; m.classList.toggle('on', gcal.connected); m.title = acct ? acct.email : 'Sign in with Google'; }
@@ -349,8 +448,8 @@ function armReconnect() {
 }
 function askWhichData() {
   return new Promise(res => openModal(`<div class="frm">
-    <div class="hd"><div><small>Google account</small><h2>Which TaskKing data should this device use?</h2></div></div>
-    <p class="help">Your Google account already has TaskKing data from another device, and this device has its own tasks too.</p>
+    <div class="hd"><div><small>Google account</small><h2>Which TasKing data should this device use?</h2></div></div>
+    <p class="help">Your Google account already has TasKing data from another device, and this device has its own tasks too.</p>
     <div class="acts col"><button class="btn pri" data-g>Use my data from Google</button><button class="btn ghost" data-d>Keep this device's data (replaces the copy in Google)</button></div></div>`, card => {
     card.querySelector('[data-g]').onclick = () => { closeModal(); res('google'); };
     card.querySelector('[data-d]').onclick = () => { closeModal(); res('device'); };
@@ -358,9 +457,9 @@ function askWhichData() {
 }
 function welcomeModal() {
   openModal(`<div class="frm welcome">
-    <div class="wlogo"><i></i><b>Task<span>King</span></b></div>
+    <div class="wlogo">${owlSVG(64)}<b>Tas<span>King</span></b></div>
     <h2>Plan your day. Keep your routines.</h2>
-    <p class="help">Sign in with Google to connect your <b>Google Calendar</b> and keep the same tasks on your phone and PC. Google will ask you to allow TaskKing once.</p>
+    <p class="help">Sign in with Google to connect your <b>Google Calendar</b> and keep the same tasks on your phone and PC. Google will ask you to allow TasKing once.</p>
     <div class="err" id="werr"></div>
     <div class="acts col"><button class="btn pri gbtn" data-in><span class="g">G</span> Continue with Google</button><button class="btn ghost" data-guest>Use without signing in</button></div>
     <p class="note">Your tasks stay private: they are saved in this browser and in your own Google account.</p></div>`, card => {
@@ -523,7 +622,7 @@ function googleModal() {
       <div class="acts"><button class="btn danger" data-disc>Sign out</button><button class="btn pri" data-sync>⟳ Sync now</button></div>`
     : `<div class="help">One-time setup (about 5 minutes). Google needs a <b>Client ID</b> that belongs to you:
       <ol>
-        <li>Open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud Console</a> and create a project (name: TaskKing).</li>
+        <li>Open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud Console</a> and create a project (name: TasKing).</li>
         <li>Turn on the <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noopener">Google Calendar API</a>.</li>
         <li>Open <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a>, set it up as <b>External</b>, and add your own Gmail under <b>Audience → Test users</b>.</li>
         <li>Go to <b>Clients → Create client → Web application</b>. Under <b>Authorized JavaScript origins</b> add <code>${esc(origin)}</code></li>
@@ -619,7 +718,22 @@ document.addEventListener('click', e => {
     case 'edit-goal': goalForm(state.goals.find(g => g.id === a.dataset.gid)); break;
     case 'goal-step': toggleGoalStep(a.dataset.sid); break;
     case 'voice': voiceModal(a.dataset.mode); break;
-    case 'reminders': remindersModal(); break;
+    case 'reminders': case 'go-reminders': e.preventDefault(); go('reminders'); break;
+    case 'owl-next': owlTick(); break;
+    case 'owl-timer': { const it = findItem(a.dataset.key, a.dataset.date); if (it) timerModal(it, a.dataset.date); break; }
+    case 'rem-min': {
+      const m = Number(a.dataset.v); if (m === state.settings.remindMins) break;
+      state.settings.remindMins = m;
+      for (const r of state.routines) r.dirty = true;
+      for (const t of state.tasks) if (t.date >= D.iso(D.today())) t.dirty = true;
+      save(); render(); pushChanges();
+      toast(m ? `🔔 Reminders ${REM_OPTS.find(o => o[0] === m)[1]} before each task` : 'Reminders off');
+      if (m && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission().then(render);
+      break;
+    }
+    case 'rem-allow': Notification.requestPermission().then(render); break;
+    case 'rem-test': notify('⏰ Test reminder', 'This is how a reminder looks.', 'test'); toast('⏰ Test reminder: this is how it looks.'); break;
+    case 'rk-days': e.preventDefault(); rkDays = Number(a.dataset.n); renderRoutines(); break;
     case 'sleep': sleepModal(a.dataset.date || D.iso(cur)); break;
     case 'p-mode': e.preventDefault(); pMode = a.dataset.m; pAnchor = null; render(); break;
     case 'p-prev': case 'p-next': {
@@ -775,7 +889,7 @@ function reflectModal(it, date, justDone = false) {
     <label class="l">${isDay ? 'What did you do today? What will you do tomorrow?' : 'What did you do? Anything to fix next time?'}</label>
     <div class="ta"><textarea id="rt" placeholder="Type here, or tap the mic and just talk…">${esc(prev.text || '')}</textarea>
       <button type="button" class="micb" id="mic" aria-label="Talk">🎤</button></div>
-    <div class="langrow"><span class="vstate" id="vs">${speechSupported ? 'Tap 🎤 and talk. Grammar is fixed automatically.' : 'Voice typing needs Chrome or Edge. You can still type.'}</span>
+    <div class="langrow"><span class="vstate" id="vs">${speechSupported ? 'Tap 🎤 and talk. Grammar is fixed automatically.' : NO_VOICE}</span>
       <span class="lang" role="group" aria-label="Language I speak"><button type="button" data-lang="en" class="${lang() === 'en' ? 'on' : ''}">English</button><button type="button" data-lang="fil" class="${lang() === 'fil' ? 'on' : ''}">Filipino</button></span></div>
     <div id="cl" hidden><div class="raw"><span class="rl">You said</span><span id="rawt"></span></div>
       <div class="fixd"><span class="rl" id="cls">✦ Cleaned up</span><span id="fixt"></span><small id="chg"></small></div>
@@ -801,12 +915,13 @@ function reflectModal(it, date, justDone = false) {
       card.querySelector('#fixt').textContent = res.text;
       card.querySelector('#chg').textContent = res.changes || '';
       card.querySelector('#cls').textContent = res.source === 'ai' ? '✦ Cleaned up by Claude' : '✦ Cleaned up';
-      vs.textContent = res.text === text ? 'Looks good.' : res.source === 'ai' ? 'Grammar fixed.' : 'Grammar fixed (basic). Turn on Claude in the server for smarter fixes.';
+      vs.textContent = res.text === text ? 'Looks good.' : res.source === 'ai' ? 'Grammar fixed.' : 'Grammar fixed (basic).';
       return res;
     };
     card.querySelector('#keep').onclick = () => { rt.value = raw; cleanedFor = raw; keepExact = true; card.querySelector('#cl').hidden = true; vs.textContent = 'Keeping your exact words.'; };
     rt.addEventListener('blur', () => setTimeout(() => { if (card.isConnected && !listening && !keepExact && rt.value.trim() && rt.value.trim() !== cleanedFor.trim()) clean(rt.value); }, 200));
     mic.onclick = () => {
+      if (!speechSupported) { vs.textContent = NO_VOICE; card.querySelector('textarea')?.focus(); return; }
       if (listening) { stopVoice?.(); return; }
       const base = rt.value.trim() ? rt.value.trim() + ' ' : '';
       listening = true; mic.classList.add('on'); vs.classList.add('live'); vs.textContent = '● Listening… tap the mic again when you are done.';
@@ -1176,7 +1291,7 @@ function voiceModal(mode) {
   openModal(`<div class="frm">
     <div class="hd"><div><small>Voice command</small><h2 id="vh">${mode === 'goal' ? 'Say your goal' : 'Say what you want to plan'}</h2></div><button type="button" class="ib" data-close>✕</button></div>
     <div class="vbig"><button type="button" class="micb" id="mic" aria-label="Talk">🎤</button></div>
-    <div class="langrow"><span class="vstate" id="vs">${speechSupported ? 'Tap the mic and talk. Routines, tasks and goals in one go.' : 'Voice needs Chrome or Edge. You can type below.'}</span>
+    <div class="langrow"><span class="vstate" id="vs">${speechSupported ? 'Tap the mic and talk. Routines, tasks and goals in one go.' : NO_VOICE}</span>
       <span class="lang"><button type="button" data-lang="en" class="${lang() === 'en' ? 'on' : ''}">English</button><button type="button" data-lang="fil" class="${lang() === 'fil' ? 'on' : ''}">Filipino</button></span></div>
     <textarea class="cmd" id="cmd" placeholder="…or type it here"></textarea>
     <div class="examples" id="exs">Try: ${ex.map(x => `<i>${esc(x)}</i>`).join('<br>')}</div>
@@ -1216,12 +1331,13 @@ function voiceModal(mode) {
       vs.classList.remove('live'); vs.textContent = 'Reading it…';
       const res = await parseCommand(said, state.routines, state.goals, lang());
       if (!card.isConnected) return;
-      items = res.items; vs.textContent = res.source === 'ai' ? '' : 'Check the list, then save. (Built-in reader. Turn on Claude in the server for harder sentences.)';
+      items = res.items; vs.textContent = items.length ? 'Check the list, then save.' : '';
       draw(res.cleaned, res.source);
     };
     card._restore = (keep, s0) => { items = keep; said = s0; draw('', ''); };
     card.querySelector('#again').onclick = () => cmd.value.trim() && !items.length ? run(cmd.value) : (items = [], cmd.value = '', card.querySelector('#res').innerHTML = '', mic.click());
     mic.onclick = () => {
+      if (!speechSupported) { vs.textContent = NO_VOICE; card.querySelector('textarea')?.focus(); return; }
       if (listening) { stopVoice?.(); return; }
       listening = true; mic.classList.add('on'); vs.classList.add('live'); vs.textContent = '● Listening… tap the mic again when you are done.';
       stopVoice = listen({
@@ -1417,9 +1533,40 @@ function renderProgress() {
 /* -------------------------------------------------------------- reminders */
 
 
+function upcomingToday() {
+  const now = new Date(), nm = now.getHours() * 60 + now.getMinutes();
+  return itemsFor(D.today()).filter(i => !i.allDay && i.start && !i.done && i.kind !== 'gcal' && D.toMin(i.start) > nm);
+}
 function renderRemb() {
-  const m = state.settings.remindMins;
-  $('#remb').innerHTML = `<span>🔔</span><span>Reminders<small>${m ? `${REM_OPTS.find(o => o[0] === m)?.[1] || m + ' min'} before` : 'Off'}${m && 'Notification' in window && Notification.permission !== 'granted' ? ' · tap to allow' : ''}</small></span>`;
+  const n = state.settings.remindMins ? upcomingToday().length : 0;
+  const b = $('#remcount'); if (b) { b.textContent = n || ''; b.hidden = !n; }
+}
+
+function renderReminders() {
+  const m = state.settings.remindMins, perm = 'Notification' in window ? Notification.permission : 'unsupported', date = D.iso(D.today());
+  const row = (i, d, today) => {
+    const s = D.toMin(i.start), at = D.fromMin((s - m + 1440) % 1440), id = `${i.key}@${D.iso(d)}@${i.start}`, sent = today && state.reminded[id];
+    return `<div class="remrow${sent ? ' sent' : ''}"><span class="rt">${D.fmt12(i.start)}</span><span class="rn"><b>${esc(i.name)}</b><small>${timeText(i)}</small></span>
+      <span class="ra">${!m ? '—' : sent ? '✓ Reminded' : `🔔 ${D.fmt12(at)}`}</span></div>`;
+  };
+  const up = upcomingToday(), tmr = itemsFor(D.addDays(D.today(), 1)).filter(i => !i.allDay && i.start && i.kind !== 'gcal');
+  const sentToday = itemsFor(D.today()).filter(i => !i.allDay && i.start && state.reminded[`${i.key}@${date}@${i.start}`] && !up.includes(i));
+  $('#v-reminders').innerHTML = `
+    <div class="ph"><div><p>A nudge before each task starts, so you are never late for what you promised.</p></div></div>
+    <div class="remgrid">
+      <div class="chartcard"><h3>How early?</h3>
+        <div class="chips">${REM_OPTS.map(([v, l]) => `<button type="button" data-act="rem-min" data-v="${v}" class="${v === m ? 'on' : ''}">${l}</button>`).join('')}</div>
+        <div class="remset"><span>🔔 Pop-ups on this device<small>${perm === 'granted' ? '✓ Allowed' : perm === 'denied' ? 'Blocked. Allow notifications for this site in your browser settings.' : perm === 'unsupported' ? 'This browser has no pop-ups. You still get a sound and a message.' : 'Not allowed yet'}</small></span>
+          ${perm === 'default' ? '<button class="btn pri sm" data-act="rem-allow">Allow</button>' : ''}<button class="btn ghost sm" data-act="rem-test">Send a test</button></div>
+        <p class="note">You get a sound, a pop-up and a message while TasKing is open (even in another tab). ${gcal.connected ? 'Your Google Calendar events carry the same reminder, so your phone reminds you even when TasKing is closed.' : 'Sign in with Google and your phone’s Google Calendar reminds you even when TasKing is closed.'}</p>
+      </div>
+      <div class="chartcard"><h3>Coming up today <small>${up.length}</small></h3>
+        ${up.length ? up.map(i => row(i, D.today(), true)).join('') : '<p class="note">No more timed tasks today. 🎉</p>'}
+        ${sentToday.length ? `<h3 class="sub">Already reminded</h3>${sentToday.map(i => row(i, D.today(), true)).join('')}` : ''}
+        <h3 class="sub">Tomorrow</h3>
+        ${tmr.length ? tmr.map(i => row(i, D.addDays(D.today(), 1), false)).join('') : '<p class="note">Nothing timed tomorrow yet.</p>'}
+      </div>
+    </div>`;
 }
 
 function notify(title, body, tag) {
@@ -1453,8 +1600,8 @@ function remindersModal() {
     <label class="l">How early?</label>${chips('rem', REM_OPTS, state.settings.remindMins)}
     <div class="row"><span>Pop-up notifications on this device<br><small class="note">${perm === 'granted' ? '✓ Allowed' : perm === 'denied' ? 'Blocked. Allow notifications for this site in the browser settings.' : perm === 'unsupported' ? 'This browser has no notifications. You will still get a sound and a message here.' : 'Not allowed yet'}</small></span>
       ${perm === 'default' ? '<button type="button" class="btn ghost" data-allow>Allow</button>' : ''}</div>
-    <p class="help">You get a sound, a pop-up and a message here while TaskKing is open (even in another tab).
-      When Google Calendar is connected, your routines and tasks also get the same reminder in Google Calendar, so your phone reminds you even when TaskKing is closed.</p>
+    <p class="help">You get a sound, a pop-up and a message here while TasKing is open (even in another tab).
+      When Google Calendar is connected, your routines and tasks also get the same reminder in Google Calendar, so your phone reminds you even when TasKing is closed.</p>
     <div class="acts"><button type="button" class="btn ghost" data-test>Send a test</button><button type="button" class="btn pri" data-save>✓ Save</button></div>
   </div>`, card => {
     wireChips(card);
@@ -1481,6 +1628,7 @@ const wantOpen = ['google', 'new-routine', 'new-task'].find(k => location.hash =
 if (wantOpen) history.replaceState(null, '', `#month/${D.iso(cur)}`);
 parseHash();
 if (!location.hash) history.replaceState(null, '', `#${view}/${D.iso(cur)}`);
+$$('[data-owl]').forEach(e => e.innerHTML = owlSVG(+e.dataset.owl, { still: true }));
 render();
 T.tick();
 onSave(queuePush);

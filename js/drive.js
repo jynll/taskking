@@ -1,5 +1,5 @@
-// Keeps TaskKing's data the same on every device, through a hidden file in the person's own Google Drive
-// (the "app data" folder: only TaskKing can see it, and it does not show in their Drive).
+// Keeps TasKing's data the same on every device, through a hidden file in the person's own Google Drive
+// (the "app data" folder: only TasKing can see it, and it does not show in their Drive).
 import { state, save, replaceState, seed, hasData } from './store.js';
 import { gcal, authFetch, tokenValid } from './gcal.js';
 
@@ -67,7 +67,7 @@ async function run(fn) {
 }
 
 /**
- * After signing in. Each Google account has its own TaskKing data. Decides which copy wins:
+ * After signing in. Each Google account has its own TasKing data. Decides which copy wins:
  * - same account as before on this device: the newer copy wins;
  * - another account's data on this device: it is put away and this account's data is loaded;
  * - first sign-in here: whichever side has something wins; if both do, `ask()` lets the person choose.
