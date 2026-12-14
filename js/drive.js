@@ -60,10 +60,21 @@ export function merge(base, local, remote) {
   return out;
 }
 
+/** Turn Google's error into words a person can act on. */
+async function fail(what, r) {
+  let msg = '';
+  try { msg = (await r.json()).error?.message || ''; } catch { /* no details */ }
+  if (/has not been used|is disabled|accessNotConfigured/i.test(msg)) return new Error('Google Drive API is off. Turn it on in Google Cloud Console (APIs → Google Drive API → Enable).');
+  if (r.status === 403 && /insufficient|scope/i.test(msg)) return new Error('Drive was not allowed. Sign out, sign in again and tick the Drive box.');
+  return new Error(`Drive ${what} failed (${r.status})${msg ? ': ' + msg : ''}`);
+}
+
 /* ---- Drive file ---- */
 async function findFile() {
   const q = new URLSearchParams({ spaces: 'appDataFolder', q: `name='${NAME}'`, fields: 'files(id,appProperties)', pageSize: '1' });
-  const j = await (await authFetch(`${FILES}?${q}`)).json();
+  const res = await authFetch(`${FILES}?${q}`);
+  if (!res.ok) throw await fail('read', res);
+  const j = await res.json();
   const f = j.files?.[0];
   if (!f) return null;
   fileId = f.id;
@@ -72,7 +83,7 @@ async function findFile() {
 
 async function readFile() {
   const r = await authFetch(`${FILES}/${fileId}?alt=media`);
-  if (!r.ok) throw new Error(`Drive read failed (${r.status})`);
+  if (!r.ok) throw await fail('read', r);
   return r.json();
 }
 
@@ -88,13 +99,13 @@ async function writeFile() {
     const b = 'tk' + Math.random().toString(36).slice(2);
     const multipart = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ ...meta, parents: ['appDataFolder'] })}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${body}\r\n--${b}--`;
     const r = await authFetch(`${UPLOAD}?uploadType=multipart&fields=id`, { method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${b}` }, body: multipart });
-    if (!r.ok) throw new Error(`Drive save failed (${r.status})`);
+    if (!r.ok) throw await fail('save', r);
     fileId = (await r.json()).id;
   } else {
     let r = await authFetch(`${UPLOAD}/${fileId}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body });
-    if (!r.ok) throw new Error(`Drive save failed (${r.status})`);
+    if (!r.ok) throw await fail('save', r);
     r = await authFetch(`${FILES}/${fileId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ appProperties: meta.appProperties }) });
-    if (!r.ok) throw new Error(`Drive save failed (${r.status})`);
+    if (!r.ok) throw await fail('save', r);
   }
   setBase(data);
 }
