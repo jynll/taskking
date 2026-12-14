@@ -331,6 +331,9 @@ async function signIn(quiet = false) {
   await connect({ quiet });
   localStorage.removeItem('tk.guest');
   await afterConnect();
+  // without Drive access the phone and PC cannot share data: say so clearly (the sidebar is hidden on phones)
+  if (!gcal.drive) setTimeout(() => toast('⚠ Phone & PC sync is <b>off</b>: Google Drive was not allowed. Tap your account (top right), Sign out, sign in again and tick the <b>Drive</b> box.'), 1500);
+  else if (sync.state === 'error') setTimeout(() => toast(`⚠ Phone & PC sync failed: ${esc(sync.error)}`), 1500);
 }
 // remembered account + session ended: the next tap anywhere reconnects (Google opens and closes by itself)
 let armed = false;
