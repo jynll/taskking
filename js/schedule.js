@@ -5,6 +5,7 @@ export function routineOn(r, d) {
   if (!r.active) return false;
   const s = iso(d);
   if (r.since && s < r.since) return false;
+  if (r.until && s > r.until) return false;
   const w = wd(d);
   switch (r.repeat) {
     case 'daily': return true;
@@ -24,6 +25,12 @@ export function firstOccurrence(r) {
 }
 
 export function repeatLabel(r) {
+  const base = repeatBase(r);
+  if (!r.until) return base;
+  const u = fromIso(r.until), end = u.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return iso(today()) > r.until ? `${base} · ended ${end}` : `${base} · until ${end}`;
+}
+function repeatBase(r) {
   switch (r.repeat) {
     case 'daily': return 'Every day';
     case 'weekdays': return 'Weekdays';

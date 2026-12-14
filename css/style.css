@@ -758,3 +758,4 @@ i.k.ns{background:rgba(255,255,255,.04)}
 @keyframes owlArrive{0%{transform:translateY(80px) rotate(-12deg)}55%{transform:translateY(-14px) rotate(6deg)}75%{transform:translateY(3px) rotate(-2deg)}100%{transform:none}}
 @media (max-width:900px){.nudge{right:10px;left:10px;bottom:84px;max-width:none}.nudge .nbub{flex:1}}
 .nfield .l .note{text-transform:none;letter-spacing:0;font-size:12px}
+.l .opt{font-weight:500;text-transform:none;letter-spacing:0;color:var(--dim);margin-left:4px}

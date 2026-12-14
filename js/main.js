@@ -1,7 +1,7 @@
 import { state, save, uid, onSave } from './store.js';
 import * as D from './dates.js';
 import { routineOn, repeatLabel, CATS } from './schedule.js';
-import { gcal, connect, disconnect, fetchRange, syncAll, clientId, account } from './gcal.js';
+import { gcal, connect, disconnect, fetchRange, syncAll, clientId, account, tokenLeft, markExpired } from './gcal.js';
 import { sync, start as startDrive, queuePush, onRemoteChange, flush, forget } from './drive.js';
 import { CLIENT_ID } from './config.js';
 import { owlSVG } from './owl.js';
@@ -461,7 +461,29 @@ function renderGsync() {
 /* ------------------------------------------------ Google account + sync */
 
 /** After Google sign-in: bring this device's data in line with the account, then sync Calendar. */
+let hadSession = false, refreshArmed = false;
+/**
+ * Google's sign-in lasts 1 hour. Shortly before it runs out (or right after), the next click anywhere
+ * renews it for the same account, so syncing never stops quietly. The browser only allows Google's
+ * window after a click, which is why it waits for one.
+ */
+function keepAlive() {
+  if (!hadSession || !account() || !clientId()) return;
+  const left = tokenLeft();
+  if (gcal.connected && left <= 0) { markExpired(); renderGsync(); toast('🔄 Google sign-in timed out. Tap anywhere to reconnect and keep your devices in sync.'); }
+  if (left > 10 * 6e4 || refreshArmed) return;
+  refreshArmed = true;
+  const go = e => {
+    if (e.target.closest?.('#modal, .nudge')) return;
+    removeEventListener('click', go, true);
+    connect({ quiet: true }).then(afterConnect).catch(err => { gcal.error = err.message; renderGsync(); }).finally(() => { refreshArmed = false; });
+  };
+  addEventListener('click', go, true);
+}
+setInterval(keepAlive, 20000);
+
 async function afterConnect() {
+  hadSession = true;
   render();
   await startDrive(askWhichData);
   render();
@@ -570,7 +592,9 @@ function routineForm(r, opts = {}) {
     <div id="daysRow" class="days" style="margin-top:10px">${D.DOW1.map((l, i) => `<button type="button" data-day="${i}" class="${r.days.includes(i) ? 'on' : ''}" title="${D.DOW[i]}">${l}</button>`).join('')}</div>
     <div id="mdRow" style="margin-top:10px"><input type="number" name="monthDay" min="1" max="31" value="${r.monthDay}" style="width:110px"> <span class="note">day of every month</span></div>
     <div class="two"><div><label class="l">Starts</label><input type="time" name="start" value="${r.start}" step="300"></div><div><label class="l">Ends</label><input type="time" name="end" value="${r.end}" step="300"></div></div>
-    <label class="l">Starting from</label><input type="date" name="since" value="${r.since || D.iso(D.today())}">
+    <div class="two"><div><label class="l">Starting from</label><input type="date" name="since" value="${r.since || D.iso(D.today())}"></div>
+      <div><label class="l">Ends on <span class="opt">optional</span></label><input type="date" name="until" value="${r.until || ''}"></div></div>
+    <div class="chips untilq" style="margin-top:8px"><button type="button" data-until="">No end</button><button type="button" data-until="7">1 week</button><button type="button" data-until="30">1 month</button><button type="button" data-until="90">3 months</button></div>
     <div class="row"><span><b>★ Important</b> (shows a star)</span>${sw('priority', r.priority)}</div>
     ${nudgesField(r.nudges)}
     <div class="row"><span>Add to Google Calendar</span>${sw('sync', r.sync)}</div>
@@ -581,6 +605,10 @@ function routineForm(r, opts = {}) {
     const sync = () => { const rep = pick(f, 'repeat'); card.querySelector('#daysRow').style.display = rep === 'weekly' ? 'flex' : 'none'; card.querySelector('#mdRow').style.display = rep === 'monthly' ? 'block' : 'none'; };
     wireChips(card, sync); sync();
     wireNudges(card, () => pick(f, 'category'));
+    card.querySelectorAll('[data-until]').forEach(b => b.onclick = () => {
+      const from = f.since.value ? D.fromIso(f.since.value) : D.today();
+      f.until.value = b.dataset.until ? D.iso(D.addDays(from, Number(b.dataset.until) - 1)) : '';
+    });
     card.querySelectorAll('#daysRow button').forEach(b => b.onclick = () => b.classList.toggle('on'));
     card.querySelectorAll('[data-close]').forEach(b => b.onclick = closeModal);
     card.querySelector('[data-del]')?.addEventListener('click', () => {
@@ -597,9 +625,10 @@ function routineForm(r, opts = {}) {
       const days = [...card.querySelectorAll('#daysRow .on')].map(b => Number(b.dataset.day));
       const start = fd.get('start'), end = fd.get('end'), md = Number(fd.get('monthDay'));
       const err = !name ? 'Give the routine a name.' : !start || !end ? 'Set a start and end time.' : start === end ? 'End time must be different from start time.'
+        : fd.get('until') && fd.get('until') < (fd.get('since') || D.iso(D.today())) ? 'The end date must be after the start date.'
         : repeat === 'weekly' && !days.length ? 'Pick at least one day.' : repeat === 'monthly' && !(md >= 1 && md <= 31) ? 'Day of month must be 1 – 31.' : '';
       if (err) { card.querySelector('#ferr').textContent = err; return; }
-      const data = { name, category: pick(f, 'category'), repeat, days, monthDay: md || 1, start, end, since: fd.get('since') || D.iso(D.today()), priority: f.priority.checked, sync: f.sync.checked, nudges: readNudges(card), dirty: true };
+      const data = { name, category: pick(f, 'category'), repeat, days, monthDay: md || 1, start, end, since: fd.get('since') || D.iso(D.today()), until: fd.get('until') || '', priority: f.priority.checked, sync: f.sync.checked, nudges: readNudges(card), dirty: true };
       if (isNew) state.routines.push({ id: uid(), active: true, gcalId: null, ...data });
       else Object.assign(state.routines.find(x => x.id === r.id), data, { active: true });
       save(); closeModal(); render(); toast(`${isNew ? 'Added' : 'Saved'} routine <b>${esc(name)}</b>`); pushChanges(); opts.onSaved?.();

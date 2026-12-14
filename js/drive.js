@@ -1,18 +1,66 @@
 // Keeps TasKing's data the same on every device, through a hidden file in the person's own Google Drive
 // (the "app data" folder: only TasKing can see it, and it does not show in their Drive).
+//
+// Changes from two devices are MERGED, not overwritten: each device remembers the last copy it synced
+// (the "base"). Whatever changed on this device since then is kept, whatever changed on the other device is
+// taken, and only when the very same item changed on both does the newer copy of that item win.
 import { state, save, replaceState, seed, hasData } from './store.js';
 import { gcal, authFetch, tokenValid } from './gcal.js';
 
 const FILES = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 const NAME = 'taskking.json';
+const BASE_KEY = 'tk.base';
 
 export const sync = { state: 'off', at: null, error: null };   // off | syncing | ok | error
-let fileId = null, remoteStamp = 0, timer = null, busy = false, onChange = () => {};
+let fileId = null, timer = null, busy = false, again = false, onChange = () => {};
 
 export function onRemoteChange(fn) { onChange = fn; }
 const ready = () => gcal.connected && gcal.drive && tokenValid();
 
+/* ---- the last copy this device synced with Drive ---- */
+function getBase() { try { const b = JSON.parse(localStorage.getItem(BASE_KEY)); return b && b.owner === state.owner ? b.data : null; } catch { return null; } }
+function setBase(data) { try { localStorage.setItem(BASE_KEY, JSON.stringify({ owner: state.owner, data })); } catch { /* storage full: merge still works without it */ } }
+const remoteStamp = () => getBase()?.updatedAt || 0;
+const localChanged = () => state.updatedAt !== remoteStamp();
+
+/* ---- merge ---- */
+const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+function pick(b, l, r, localWins) {
+  const lc = !same(l, b), rc = !same(r, b);
+  return !lc ? r : !rc ? l : localWins ? l : r;   // undefined = deleted
+}
+function mergeList(b, l = [], r = [], lw) {
+  const B = b ? new Map(b.map(x => [x.id, x])) : null, L = new Map(l.map(x => [x.id, x])), R = new Map(r.map(x => [x.id, x]));
+  const ids = [...new Set([...r.map(x => x.id), ...l.map(x => x.id)])], out = [];
+  for (const id of ids) {
+    // with no base we cannot tell "deleted there" from "new here", so keep it
+    const v = B ? pick(B.get(id), L.get(id), R.get(id), lw) : (lw ? L.get(id) ?? R.get(id) : R.get(id) ?? L.get(id));
+    if (v !== undefined) out.push(v);
+  }
+  return out;
+}
+function mergeMap(b, l = {}, r = {}, lw) {
+  const out = {};
+  for (const k of new Set([...Object.keys(r), ...Object.keys(l)])) {
+    const v = b ? pick(b[k], l[k], r[k], lw) : (lw ? l[k] ?? r[k] : r[k] ?? l[k]);
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
+}
+const LISTS = ['routines', 'tasks', 'goals'];
+const MAPS = ['done', 'overrides', 'reflections', 'focus', 'days', 'sleep', 'reminded', 'settings'];
+export function merge(base, local, remote) {
+  const lw = (local.updatedAt || 0) >= (remote.updatedAt || 0);
+  const out = lw ? { ...remote, ...local } : { ...local, ...remote };
+  for (const k of LISTS) out[k] = mergeList(base?.[k], local[k], remote[k], lw);
+  for (const k of MAPS) out[k] = mergeMap(base?.[k] || (base ? {} : null), local[k], remote[k], lw);
+  out.gcalDeletes = [...new Set([...(remote.gcalDeletes || []), ...(local.gcalDeletes || [])])];
+  out.updatedAt = Math.max(Date.now(), (local.updatedAt || 0) + 1, (remote.updatedAt || 0) + 1);
+  return out;
+}
+
+/* ---- Drive file ---- */
 async function findFile() {
   const q = new URLSearchParams({ spaces: 'appDataFolder', q: `name='${NAME}'`, fields: 'files(id,appProperties)', pageSize: '1' });
   const j = await (await authFetch(`${FILES}?${q}`)).json();
@@ -34,7 +82,7 @@ function payload() {
 }
 
 async function writeFile() {
-  const body = JSON.stringify(payload());
+  const data = payload(), body = JSON.stringify(data);
   const meta = { name: NAME, mimeType: 'application/json', appProperties: { updatedAt: String(state.updatedAt) } };
   if (!fileId) {
     const b = 'tk' + Math.random().toString(36).slice(2);
@@ -48,27 +96,46 @@ async function writeFile() {
     r = await authFetch(`${FILES}/${fileId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ appProperties: meta.appProperties }) });
     if (!r.ok) throw new Error(`Drive save failed (${r.status})`);
   }
-  remoteStamp = state.updatedAt;
+  setBase(data);
 }
 
 function take(data) {
   const timer = state.timer;
   replaceState({ ...data, timer });
-  remoteStamp = state.updatedAt;
+  setBase(payload());
   onChange();
 }
 
+/**
+ * The one sync step: read what is on Drive, combine it with this device's changes, write back if needed.
+ * Runs after sign-in, a moment after every change, on focus and every 30 seconds.
+ */
+async function syncNow() {
+  const f = await findFile();
+  if (!f) { await writeFile(); return; }
+  const remoteNew = f.stamp !== remoteStamp(), mine = localChanged();
+  if (!remoteNew && !mine) return;                                   // nothing new anywhere
+  if (!remoteNew) { await writeFile(); return; }                      // only this device changed
+  const remote = await readFile();
+  if (!mine) { take({ ...remote, owner: state.owner }); return; }     // only the other device changed
+  take({ ...merge(getBase(), payload(), remote), owner: state.owner }); // both changed: combine them
+  await writeFile();
+}
+
 async function run(fn) {
-  if (busy) return;
+  if (busy) { again = true; return; }
   busy = true; sync.state = 'syncing'; onChange(true);
   try { await fn(); sync.state = 'ok'; sync.at = new Date(); sync.error = null; }
   catch (e) { sync.state = 'error'; sync.error = e.message; }
-  finally { busy = false; onChange(true); }
+  finally {
+    busy = false; onChange(true);
+    if (again) { again = false; queuePush(); }
+  }
 }
 
 /**
- * After signing in. Each Google account has its own TasKing data. Decides which copy wins:
- * - same account as before on this device: the newer copy wins;
+ * After signing in. Each Google account has its own TasKing data.
+ * - same account as before on this device: both copies are merged;
  * - another account's data on this device: it is put away and this account's data is loaded;
  * - first sign-in here: whichever side has something wins; if both do, `ask()` lets the person choose.
  */
@@ -76,17 +143,13 @@ export function start(ask) {
   if (!ready()) { sync.state = gcal.connected ? 'nodrive' : 'off'; return Promise.resolve(); }
   return run(async () => {
     const email = gcal.user?.email || '';
-    if (state.owner && email && state.owner !== email) take({ ...seed(), owner: email });   // another person's data on this device
+    if (state.owner && email && state.owner !== email) { localStorage.removeItem(BASE_KEY); take({ ...seed(), owner: email }); }
+    if (state.owner && state.owner === email) { await syncNow(); return; }
     const f = await findFile();
-    if (!f) { state.owner = email; save(); await writeFile(); return; }
-    const sameOwner = state.owner && state.owner === email;
-    let useGoogle, remote = null;
-    if (sameOwner) useGoogle = f.stamp > state.updatedAt;
-    else {
-      remote = await readFile();
-      useGoogle = !hasData(state) ? true : !hasData(remote) ? false : (await ask()) === 'google';
-    }
-    if (useGoogle) { take({ ...(remote || await readFile()), owner: email }); }
+    if (!f) { state.owner = email; save(true); await writeFile(); return; }
+    const remote = await readFile();
+    const useGoogle = !hasData(state) ? true : !hasData(remote) ? false : (await ask()) === 'google';
+    if (useGoogle) take({ ...remote, owner: email });
     else { state.owner = email; save(true); await writeFile(); }
   });
 }
@@ -94,25 +157,23 @@ export function start(ask) {
 /** Send anything not yet saved to Drive right now (before signing out). */
 export async function flush() {
   clearTimeout(timer);
-  if (ready() && state.owner) { try { await writeFile(); } catch { /* keep the local copy */ } }
+  if (ready() && state.owner) { try { await syncNow(); } catch { /* keep the local copy */ } }
 }
 /** Signed out: this device goes back to an empty planner (the data stays in that Google account). */
-export function forget() { fileId = null; remoteStamp = 0; replaceState(seed()); sync.state = 'off'; sync.at = null; }
+export function forget() { fileId = null; localStorage.removeItem(BASE_KEY); replaceState(seed()); sync.state = 'off'; sync.at = null; }
 
 /** Called on every real change: send it to Drive a moment later. */
 export function queuePush() {
   if (!ready() || !state.owner) return;
   clearTimeout(timer);
-  timer = setTimeout(() => run(async () => { if (!fileId) await findFile(); await writeFile(); }), 1500);
+  timer = setTimeout(() => run(syncNow), 1500);
 }
 
-/** Look for changes made on another device (on focus and every minute). */
+/** Look for changes made on another device (on focus and every 30 seconds). */
 export function pull() {
   if (!ready() || !state.owner || busy) return;
-  run(async () => {
-    const f = await findFile();
-    if (f && f.stamp > state.updatedAt && f.stamp !== remoteStamp) take({ ...(await readFile()), owner: state.owner });
-  });
+  run(syncNow);
 }
-setInterval(pull, 60000);
+setInterval(pull, 30000);
 addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pull(); });
+addEventListener('focus', pull);

@@ -78,6 +78,9 @@ function expired() {
   return new Error('Google session ended. Tap to reconnect.');
 }
 export const tokenValid = () => !!token && Date.now() < exp;
+/** ms left before Google's sign-in (1 hour) runs out. */
+export const tokenLeft = () => (token ? exp - Date.now() : 0);
+export function markExpired() { expired(); }
 
 /** fetch() with the Google sign-in attached. */
 export async function authFetch(url, opt = {}) {
@@ -118,11 +121,12 @@ export async function fetchRange(from, to) {
 }
 
 function rrule(r) {
+  const until = r.until ? ';UNTIL=' + r.until.replace(/-/g, '') + 'T235959Z' : '';
   switch (r.repeat) {
-    case 'daily': return 'RRULE:FREQ=DAILY';
-    case 'weekdays': return 'RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR';
-    case 'weekly': return 'RRULE:FREQ=WEEKLY;BYDAY=' + [...r.days].sort().map(d => BYDAY[d]).join(',');
-    case 'monthly': return 'RRULE:FREQ=MONTHLY;BYMONTHDAY=' + Number(r.monthDay);
+    case 'daily': return 'RRULE:FREQ=DAILY' + until;
+    case 'weekdays': return 'RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR' + until;
+    case 'weekly': return 'RRULE:FREQ=WEEKLY;BYDAY=' + [...r.days].sort().map(d => BYDAY[d]).join(',') + until;
+    case 'monthly': return 'RRULE:FREQ=MONTHLY;BYMONTHDAY=' + Number(r.monthDay) + until;
   }
 }
 
