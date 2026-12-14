@@ -126,7 +126,8 @@ function rrule(r) {
   }
 }
 
-function body(name, date, start, end, extra = {}) {
+function body(name, date, start, end, { nudges = [], ...extra } = {}) {
+  const mins = [...new Set([...(state.settings.remindMins ? [state.settings.remindMins] : []), ...nudges.map(n => n.mins)])].slice(0, 5);
   const overnight = end === '24:00' || end <= start;
   const endDate = overnight ? iso(addDays(fromIso(date), 1)) : date;
   return {
@@ -134,7 +135,8 @@ function body(name, date, start, end, extra = {}) {
     start: { dateTime: `${date}T${start}:00`, timeZone: TZ },
     end: { dateTime: `${endDate}T${end === '24:00' ? '00:00' : end}:00`, timeZone: TZ },
     extendedProperties: { private: { taskking: '1' } },
-    reminders: state.settings.remindMins ? { useDefault: false, overrides: [{ method: 'popup', minutes: state.settings.remindMins }] } : { useDefault: true },
+    reminders: mins.length ? { useDefault: false, overrides: mins.map(m => ({ method: 'popup', minutes: m })) } : { useDefault: true },
+    ...(nudges.length ? { description: '🦉 Reminders from TasKing:\n' + nudges.map(n => `• ${n.mins ? `${n.mins >= 60 && n.mins % 60 === 0 ? n.mins / 60 + ' h' : n.mins + ' min'} before` : 'At the start'}: ${n.text}`).join('\n') } : {}),
     ...extra,
   };
 }
@@ -155,13 +157,13 @@ async function remove(id) {
 
 async function syncRoutine(r) {
   if (!r.sync || !r.active) { if (r.gcalId) { await remove(r.gcalId); r.gcalId = null; } r.dirty = false; return; }
-  await upsert(r, body((r.priority ? '★ ' : '') + r.name, iso(firstOccurrence(r)), r.start, r.end, { recurrence: [rrule(r)] }));
+  await upsert(r, body((r.priority ? '★ ' : '') + r.name, iso(firstOccurrence(r)), r.start, r.end, { recurrence: [rrule(r)], nudges: r.nudges }));
   r.dirty = false;
 }
 
 async function syncTask(t) {
   if (!t.sync) { if (t.gcalId) { await remove(t.gcalId); t.gcalId = null; } t.dirty = false; return; }
-  await upsert(t, body((t.done ? '✓ ' : '') + (t.priority ? '★ ' : '') + t.name, t.date, t.start, t.end));
+  await upsert(t, body((t.done ? '✓ ' : '') + (t.priority ? '★ ' : '') + t.name, t.date, t.start, t.end, { nudges: t.nudges }));
   t.dirty = false;
 }
 
@@ -184,7 +186,7 @@ async function syncOverride(key, o) {
   const res = await api(`${API}/${encodeURIComponent(r.gcalId)}/instances?${q}`);
   const inst = (res.items || []).find(i => i.status !== 'cancelled');
   if (inst) {
-    const b = body((r.priority ? '★ ' : '') + r.name, o.date, o.start, o.end);
+    const b = body((r.priority ? '★ ' : '') + r.name, o.date, o.start, o.end, { nudges: r.nudges });
     await api(`${API}/${encodeURIComponent(inst.id)}`, { method: 'PATCH', body: JSON.stringify({ start: b.start, end: b.end }) });
   }
   o.dirty = false;

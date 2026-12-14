@@ -23,6 +23,49 @@ let pMode = 'week', pAnchor = null;
 let rkDays = 14;   // Routines page: how many days the "kept" grid shows   // which week / month the Progress page shows
 const REM_OPTS = [[0, 'Off'], [5, '5 min'], [10, '10 min'], [15, '15 min'], [30, '30 min'], [60, '1 hour']];
 
+/* ---- custom reminders ("nudges"): your own words, at the time you pick, delivered by King the owl ---- */
+const NUDGE_WHEN = [[0, 'When it starts'], [5, '5 min before'], [10, '10 min before'], [15, '15 min before'], [30, '30 min before'], [45, '45 min before'],
+  [60, '1 hour before'], [90, '1½ hours before'], [120, '2 hours before'], [180, '3 hours before'], [240, '4 hours before'], [480, '8 hours before'], [1440, '1 day before']];
+const NUDGE_IDEAS = {
+  health: [[60, 'Eat a heavy meal 🍗'], [30, 'Drink a glass of water 💧'], [45, 'Pack your gym bag 🎒'], [10, 'Stretch and warm up 🧘']],
+  work: [[10, 'Close distracting tabs 🔕'], [15, 'Get your coffee ☕'], [5, 'Write 1 goal for this session ✍️']],
+  focus: [[10, 'Phone on silent 🔕'], [5, 'Clear your desk 🧹'], [15, 'Get water and a snack 🍎']],
+  faith: [[60, 'Get dressed and ready 👔'], [30, 'Leave the house now 🚶']],
+  family: [[30, 'Prepare their things 🎒'], [15, 'Start the car 🚗']],
+  other: [[15, 'Get ready, you’ve got this! 💪'], [5, 'Phone on silent 🔕']],
+};
+const whenLabel = m => (NUDGE_WHEN.find(o => o[0] === m) || [m, `${fmtMins(m)} before`])[1];
+function nudgeRow(n = { mins: 60, text: '' }) {
+  const opts = NUDGE_WHEN.some(o => o[0] === n.mins) ? NUDGE_WHEN : [...NUDGE_WHEN, [n.mins, whenLabel(n.mins)]];
+  return `<div class="nrow"><select aria-label="When">${opts.map(([v, l]) => `<option value="${v}"${v === n.mins ? ' selected' : ''}>${l}</option>`).join('')}</select>
+    <input type="text" maxlength="90" value="${esc(n.text)}" placeholder="What should King tell you? e.g. Eat a heavy meal 🍗"><button type="button" class="ib" data-rmn aria-label="Remove">✕</button></div>`;
+}
+function nudgesField(list = []) {
+  return `<div class="nfield"><label class="l">🦉 Custom reminders <span class="note">King reminds you in your own words</span></label>
+    <div id="nlist">${list.map(nudgeRow).join('')}</div>
+    <div class="nideas" id="nideas"></div>
+    <button type="button" class="btn ghost sm" data-addn>＋ Add a reminder</button></div>`;
+}
+function wireNudges(card, catOf) {
+  const list = card.querySelector('#nlist'), ideas = card.querySelector('#nideas');
+  const add = n => { list.insertAdjacentHTML('beforeend', nudgeRow(n)); const r = list.lastElementChild; r.classList.add('new'); return r; };
+  const drawIdeas = () => {
+    const have = new Set([...list.querySelectorAll('input')].map(i => i.value.trim()));
+    const pool = (NUDGE_IDEAS[catOf()] || NUDGE_IDEAS.other).filter(([, t]) => !have.has(t));
+    ideas.innerHTML = pool.length ? `<span>Ideas:</span>${pool.map(([m, t]) => `<button type="button" data-idea="${m}">${esc(t)}</button>`).join('')}` : '';
+  };
+  card.querySelector('[data-addn]').onclick = () => add().querySelector('input').focus();
+  card.addEventListener('click', e => {
+    const rm = e.target.closest('[data-rmn]'); if (rm) { rm.parentElement.remove(); drawIdeas(); return; }
+    const idea = e.target.closest('[data-idea]'); if (idea) { add({ mins: Number(idea.dataset.idea), text: idea.textContent }); drawIdeas(); return; }
+    if (e.target.closest('.chips')) setTimeout(drawIdeas, 0);
+  });
+  list.addEventListener('input', drawIdeas);
+  drawIdeas();
+}
+const readNudges = card => [...card.querySelectorAll('#nlist .nrow')].map(r => ({ mins: Number(r.querySelector('select').value), text: r.querySelector('input').value.trim() }))
+  .filter(n => n.text).sort((a, b) => b.mins - a.mins);
+
 /* ------------------------------------------------------------------ data */
 
 function itemsFor(d) {
@@ -31,7 +74,7 @@ function itemsFor(d) {
   const mk = (r, orig, o) => {
     const key = `${r.id}|${orig}`;
     return { kind: 'routine', id: r.id, key, orig, moved: !!o && (o.date !== orig || o.start !== r.start || o.end !== r.end), name: r.name, cat: r.category,
-      start: o ? o.start : r.start, end: o ? o.end : r.end, priority: r.priority, done: !!state.done[key], rep: repeatLabel(r) };
+      start: o ? o.start : r.start, end: o ? o.end : r.end, priority: r.priority, done: !!state.done[key], rep: repeatLabel(r), nudges: r.nudges || [] };
   };
   for (const r of state.routines) if (routineOn(r, d)) { const o = ov[`${r.id}|${s}`]; if (!o || o.date === s) out.push(mk(r, s, o)); }
   for (const [k, o] of Object.entries(ov)) {
@@ -43,7 +86,7 @@ function itemsFor(d) {
   }
   for (const t of state.tasks) if (t.date === s) out.push({
     kind: 'task', id: t.id, key: t.id, orig: t.date, name: t.name, cat: t.category,
-    start: t.start, end: t.end, priority: t.priority, done: !!t.done,
+    start: t.start, end: t.end, priority: t.priority, done: !!t.done, nudges: t.nudges || [],
   });
   for (const g of state.goals) for (const st of g.steps) if (st.date === s) out.push({
     kind: 'goal', id: st.id, gid: g.id, key: 'gs:' + st.id, orig: st.date, name: st.name, goal: g.name, cat: 'goal',
@@ -529,6 +572,7 @@ function routineForm(r, opts = {}) {
     <div class="two"><div><label class="l">Starts</label><input type="time" name="start" value="${r.start}" step="300"></div><div><label class="l">Ends</label><input type="time" name="end" value="${r.end}" step="300"></div></div>
     <label class="l">Starting from</label><input type="date" name="since" value="${r.since || D.iso(D.today())}">
     <div class="row"><span><b>★ Important</b> (shows a star)</span>${sw('priority', r.priority)}</div>
+    ${nudgesField(r.nudges)}
     <div class="row"><span>Add to Google Calendar</span>${sw('sync', r.sync)}</div>
     <div class="err" id="ferr"></div>
     <div class="acts">${isNew ? '' : '<button type="button" class="btn danger" data-del>Delete</button>'}<button type="button" class="btn ghost" data-close>Cancel</button><button class="btn pri">✓ Save routine</button></div>
@@ -536,6 +580,7 @@ function routineForm(r, opts = {}) {
     const f = card.querySelector('#f');
     const sync = () => { const rep = pick(f, 'repeat'); card.querySelector('#daysRow').style.display = rep === 'weekly' ? 'flex' : 'none'; card.querySelector('#mdRow').style.display = rep === 'monthly' ? 'block' : 'none'; };
     wireChips(card, sync); sync();
+    wireNudges(card, () => pick(f, 'category'));
     card.querySelectorAll('#daysRow button').forEach(b => b.onclick = () => b.classList.toggle('on'));
     card.querySelectorAll('[data-close]').forEach(b => b.onclick = closeModal);
     card.querySelector('[data-del]')?.addEventListener('click', () => {
@@ -554,7 +599,7 @@ function routineForm(r, opts = {}) {
       const err = !name ? 'Give the routine a name.' : !start || !end ? 'Set a start and end time.' : start === end ? 'End time must be different from start time.'
         : repeat === 'weekly' && !days.length ? 'Pick at least one day.' : repeat === 'monthly' && !(md >= 1 && md <= 31) ? 'Day of month must be 1 – 31.' : '';
       if (err) { card.querySelector('#ferr').textContent = err; return; }
-      const data = { name, category: pick(f, 'category'), repeat, days, monthDay: md || 1, start, end, since: fd.get('since') || D.iso(D.today()), priority: f.priority.checked, sync: f.sync.checked, dirty: true };
+      const data = { name, category: pick(f, 'category'), repeat, days, monthDay: md || 1, start, end, since: fd.get('since') || D.iso(D.today()), priority: f.priority.checked, sync: f.sync.checked, nudges: readNudges(card), dirty: true };
       if (isNew) state.routines.push({ id: uid(), active: true, gcalId: null, ...data });
       else Object.assign(state.routines.find(x => x.id === r.id), data, { active: true });
       save(); closeModal(); render(); toast(`${isNew ? 'Added' : 'Saved'} routine <b>${esc(name)}</b>`); pushChanges(); opts.onSaved?.();
@@ -574,6 +619,7 @@ function taskForm(t, defaults = {}) {
     <div class="chips" data-field="len" style="margin-top:10px">${[[30, '30 min'], [60, '1 h'], [120, '2 h'], [180, '3 h']].map(([m, l]) => `<button type="button" data-m="${m}">${l}</button>`).join('')}</div>
     <label class="l">Category</label>${chips('category', catOpts, t.category)}
     <div class="row"><span><b>★ Important</b> (shows a star)</span>${sw('priority', t.priority)}</div>
+    ${nudgesField(t.nudges)}
     <div class="row"><span>Add to Google Calendar</span>${sw('sync', t.sync)}</div>
     <p class="note" id="pastnote" ${t.date < D.iso(base) ? '' : 'hidden'}>This day has passed, so the task is saved as done.</p>
     <div class="err" id="ferr"></div>
@@ -581,6 +627,7 @@ function taskForm(t, defaults = {}) {
   </form>`, card => {
     const f = card.querySelector('#f');
     wireChips(card);
+    wireNudges(card, () => pick(f, 'category'));
     if (isNew) f.date.addEventListener('change', () => card.querySelector('#pastnote').hidden = !(f.date.value < D.iso(D.today())));
     card.querySelectorAll('[data-field=len] button').forEach(b => b.onclick = () => {
       const s = f.start.value || '09:00'; f.end.value = D.fromMin(Math.min(D.toMin(s) + Number(b.dataset.m), 1439));
@@ -597,7 +644,7 @@ function taskForm(t, defaults = {}) {
       const fd = new FormData(f), name = fd.get('name').trim(), start = fd.get('start'), end = fd.get('end');
       const err = !name ? 'Give the task a name.' : !fd.get('date') ? 'Pick a day.' : !start || !end ? 'Set a start and end time.' : start === end ? 'End time must be different from start time.' : '';
       if (err) { card.querySelector('#ferr').textContent = err; return; }
-      const data = { name, date: fd.get('date'), start, end, category: pick(f, 'category'), priority: f.priority.checked, sync: f.sync.checked, dirty: true };
+      const data = { name, date: fd.get('date'), start, end, category: pick(f, 'category'), priority: f.priority.checked, sync: f.sync.checked, nudges: readNudges(card), dirty: true };
       if (isNew) state.tasks.push({ id: uid(), done: data.date < D.iso(D.today()), gcalId: null, ...data });
       else Object.assign(state.tasks.find(x => x.id === t.id), data);
       save(); closeModal(); render(); toast(`${isNew ? 'Added' : 'Saved'} <b>${esc(name)}</b> · ${D.fromIso(data.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}`); pushChanges(); defaults.onSaved?.();
@@ -727,7 +774,7 @@ document.addEventListener('click', e => {
       break;
     }
     case 'rem-allow': Notification.requestPermission().then(render); break;
-    case 'rem-test': notify('⏰ Test reminder', 'This is how a reminder looks.', 'test'); toast('⏰ Test reminder: this is how it looks.'); break;
+    case 'rem-test': owlNudge({ text: 'Eat a heavy meal 🍗', sub: 'GYM starts at 7:00 PM · in 1 hour', tag: 'test' }); break;
     case 'rk-days': e.preventDefault(); rkDays = Number(a.dataset.n); renderRoutines(); break;
     case 'sleep': sleepModal(a.dataset.date || D.iso(cur)); break;
     case 'p-mode': e.preventDefault(); pMode = a.dataset.m; pAnchor = null; render(); break;
@@ -1540,9 +1587,11 @@ function renderRemb() {
 function renderReminders() {
   const m = state.settings.remindMins, perm = 'Notification' in window ? Notification.permission : 'unsupported', date = D.iso(D.today());
   const row = (i, d, today) => {
-    const s = D.toMin(i.start), at = D.fromMin((s - m + 1440) % 1440), id = `${i.key}@${D.iso(d)}@${i.start}`, sent = today && state.reminded[id];
+    const s = D.toMin(i.start), at = D.fromMin((s - m + 1440) % 1440), id = `${i.key}@${D.iso(d)}@${i.start}`, sent = today && m && state.reminded[id];
     return `<div class="remrow${sent ? ' sent' : ''}"><span class="rt">${D.fmt12(i.start)}</span><span class="rn"><b>${esc(i.name)}</b><small>${timeText(i)}</small></span>
-      <span class="ra">${!m ? '—' : sent ? '✓ Reminded' : `🔔 ${D.fmt12(at)}`}</span></div>`;
+      <span class="ra">${!m ? '—' : sent ? '✓ Reminded' : `🔔 ${D.fmt12(at)}`}</span></div>
+      ${(i.nudges || []).map((n, k) => { const ns = today && state.reminded[`${id}#n${k}:${n.mins}`];
+        return `<div class="remrow nud${ns ? ' sent' : ''}"><span class="rt"></span><span class="rn"><b>🦉 ${esc(n.text)}</b><small>${whenLabel(n.mins)}</small></span><span class="ra">${ns ? '✓ Reminded' : D.fmt12(D.fromMin(((s - n.mins) % 1440 + 1440) % 1440))}</span></div>`; }).join('')}`;
   };
   const up = upcomingToday(), tmr = itemsFor(D.addDays(D.today(), 1)).filter(i => !i.allDay && i.start && i.kind !== 'gcal');
   const sentToday = itemsFor(D.today()).filter(i => !i.allDay && i.start && state.reminded[`${i.key}@${date}@${i.start}`] && !up.includes(i));
@@ -1553,6 +1602,7 @@ function renderReminders() {
         <div class="chips">${REM_OPTS.map(([v, l]) => `<button type="button" data-act="rem-min" data-v="${v}" class="${v === m ? 'on' : ''}">${l}</button>`).join('')}</div>
         <div class="remset"><span>🔔 Pop-ups on this device<small>${perm === 'granted' ? '✓ Allowed' : perm === 'denied' ? 'Blocked. Allow notifications for this site in your browser settings.' : perm === 'unsupported' ? 'This browser has no pop-ups. You still get a sound and a message.' : 'Not allowed yet'}</small></span>
           ${perm === 'default' ? '<button class="btn pri sm" data-act="rem-allow">Allow</button>' : ''}<button class="btn ghost sm" data-act="rem-test">Send a test</button></div>
+        <p class="note">🦉 <b>Custom reminders:</b> open any routine or task and add your own, like “Eat a heavy meal 🍗” 1 hour before GYM. King pops up with your words at that time.</p>
         <p class="note">You get a sound, a pop-up and a message while TasKing is open (even in another tab). ${gcal.connected ? 'Your Google Calendar events carry the same reminder, so your phone reminds you even when TasKing is closed.' : 'Sign in with Google and your phone’s Google Calendar reminds you even when TasKing is closed.'}</p>
       </div>
       <div class="chartcard"><h3>Coming up today <small>${up.length}</small></h3>
@@ -1571,19 +1621,55 @@ function notify(title, body, tag) {
   }
 }
 
+/** Every reminder due on a day: the default one ("starts in 10 min") and your custom ones. */
+function remindersOn(d) {
+  const out = [], lead = state.settings.remindMins, date = D.iso(d);
+  for (const i of itemsFor(d)) {
+    if (i.allDay || !i.start || i.kind === 'gcal') continue;
+    const at = new Date(d); at.setHours(0, D.toMin(i.start), 0, 0);
+    if (lead) out.push({ i, d, at: new Date(at - lead * 6e4), start: at, mins: lead, id: `${i.key}@${date}@${i.start}` });
+    (i.nudges || []).forEach((n, k) => out.push({ i, d, at: new Date(at - n.mins * 6e4), start: at, mins: n.mins, text: n.text, id: `${i.key}@${date}@${i.start}#n${k}:${n.mins}` }));
+  }
+  return out;
+}
+
 function checkReminders() {
-  const lead = state.settings.remindMins; if (!lead) return;
-  const now = new Date(), m = now.getHours() * 60 + now.getMinutes(), date = D.iso(D.today());
-  for (const i of itemsFor(D.today())) {
-    if (i.allDay || i.done || !i.start || i.kind === 'gcal') continue;
-    const s = D.toMin(i.start), id = `${i.key}@${date}@${i.start}`;
-    if (m < s - lead || m >= s || state.reminded[id]) continue;
-    state.reminded[id] = Date.now(); save(true);
-    const left = s - m;
-    notify(`⏰ ${i.name} in ${left} min`, `${timeText(i)} · get ready`, id);
-    toast(`⏰ <b>${esc(i.name)}</b> starts in ${left} min (${D.fmt12(i.start)})`, null, [{ label: '▶ Timer', fn: () => timerModal(i, date) }]);
+  const now = new Date();
+  // today's reminders, and tomorrow's that fire early (e.g. "1 day before", or 3 hours before a 2 AM task)
+  const due = [...remindersOn(D.today()), ...remindersOn(D.addDays(D.today(), 1))]
+    .filter(r => !r.i.done && now >= r.at && now < r.start && now - r.at < 30 * 6e4 && !state.reminded[r.id]);
+  for (const r of due) {
+    state.reminded[r.id] = Date.now(); save(true);
+    const left = Math.max(1, Math.round((r.start - now) / 6e4)), when = `${r.i.name} starts at ${D.fmt12(r.i.start)} · in ${fmtMins(left)}`;
+    if (r.text) owlNudge({ text: r.text, sub: when, tag: r.id, item: r.i, date: D.iso(r.d) });
+    else owlNudge({ text: `<b>${esc(r.i.name)}</b> starts in ${fmtMins(left)}. Get ready!`, plain: `${r.i.name} starts in ${fmtMins(left)}`, sub: timeText(r.i), tag: r.id, item: r.i, date: D.iso(r.d) });
   }
   for (const [k, v] of Object.entries(state.reminded)) if (Date.now() - v > 2 * 864e5) delete state.reminded[k];
+  if (due.length && view === 'reminders') renderReminders();
+}
+
+/* King's pop-up: hops in with your reminder; also a system notification when TasKing is in the background. */
+const nudgeQ = [];
+function owlNudge(n) {
+  T.chime();
+  const plain = n.plain || n.text;
+  if ('Notification' in window && Notification.permission === 'granted' && (document.hidden || !document.hasFocus())) {
+    try { const x = new Notification(`🦉 ${plain}`, { body: n.sub || '', tag: n.tag, icon: 'icon.svg', requireInteraction: true }); x.onclick = () => { focus(); x.close(); }; } catch { /* ignore */ }
+  }
+  nudgeQ.push(n); if (nudgeQ.length === 1) showNudge();
+}
+function showNudge() {
+  const n = nudgeQ[0]; if (!n) return;
+  let el = $('#nudge');
+  if (!el) { el = document.createElement('div'); el.id = 'nudge'; el.className = 'nudge'; document.body.appendChild(el); }
+  el.innerHTML = `<div class="nowl">${owlSVG(92)}</div><div class="nbub"><small>🦉 King reminds you</small><p>${n.plain ? n.text : esc(n.text)}</p>${n.sub ? `<em>${esc(n.sub)}</em>` : ''}
+    <div class="nacts"><button class="btn pri sm" data-nok>Got it ✓</button>${n.item ? '<button class="btn ghost sm" data-nfocus>▶ Timer</button>' : ''}<button class="btn ghost sm" data-nsnz>Snooze 10 min</button></div></div>`;
+  el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+  el.querySelector('.owl').classList.add('cheer');
+  const close = () => { el.classList.remove('on'); el.classList.add('off'); setTimeout(() => { el.classList.remove('off'); nudgeQ.shift(); showNudge(); }, 350); };
+  el.querySelector('[data-nok]').onclick = close;
+  el.querySelector('[data-nsnz]').onclick = () => { const m = { ...n }; setTimeout(() => owlNudge(m), 10 * 6e4); close(); toast('😴 King will remind you again in 10 min'); };
+  el.querySelector('[data-nfocus]')?.addEventListener('click', () => { close(); timerModal(n.item, n.date); });
 }
 setInterval(checkReminders, 20000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkReminders(); });
@@ -1626,6 +1712,7 @@ if (!location.hash) history.replaceState(null, '', `#${view}/${D.iso(cur)}`);
 $$('[data-owl]').forEach(e => e.innerHTML = owlSVG(+e.dataset.owl, { still: true }));
 render();
 T.tick();
+setTimeout(checkReminders, 1500);
 onSave(queuePush);
 onRemoteChange(onlyStatus => { if (onlyStatus) renderGsync(); else render(); });
 if (gcal.connected) afterConnect();

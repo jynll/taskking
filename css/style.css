@@ -720,3 +720,41 @@ i.k.ns{background:rgba(255,255,255,.04)}
 .welcome .wlogo{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 .welcome .wlogo svg{margin:0}
 .welcome .wlogo b{font-size:24px}
+
+/* custom reminders in forms */
+.nfield{margin-top:6px}
+.nfield .l .note{font-weight:500;margin-left:6px}
+#nlist{display:flex;flex-direction:column;gap:7px;margin-bottom:8px}
+.nrow{display:grid;grid-template-columns:150px 1fr 34px;gap:7px;align-items:center}
+.nrow.new{animation:bubPop .3s ease-out}
+.nrow select,.nrow input{height:38px}
+.nrow select{padding:0 8px;border-radius:10px;border:1px solid var(--line2);background:var(--panel2);color:var(--text);font:inherit;font-size:12.5px}
+.nideas{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}
+.nideas span{font-size:11.5px;color:var(--muted)}
+.nideas button{padding:5px 10px;border-radius:999px;border:1px dashed var(--line2);background:transparent;color:var(--blue2);font-size:12px}
+.nideas button:hover{border-style:solid;border-color:var(--blue);background:rgba(47,123,255,.1)}
+@media (max-width:600px){.nrow{grid-template-columns:1fr 34px}.nrow select{grid-column:1/-1}}
+.remrow.nud{padding:4px 4px 8px;border-bottom:0}
+.remrow.nud .rn b{font-weight:600;font-size:12.5px;color:#cfe0ff}
+.remrow.nud .ra{color:var(--muted);font-weight:600}
+
+/* King's reminder pop-up */
+.nudge{position:fixed;right:22px;bottom:22px;z-index:60;display:none;align-items:flex-end;gap:4px;max-width:min(420px,calc(100vw - 24px));pointer-events:none}
+.nudge.on,.nudge.off{display:flex}
+.nudge.on{animation:nudgeIn .55s cubic-bezier(.2,1.4,.4,1) both}
+.nudge.off{animation:nudgeOut .35s ease-in both}
+.nudge > *{pointer-events:auto}
+.nudge .nowl{flex:none;line-height:0;filter:drop-shadow(0 10px 22px rgba(47,123,255,.5));animation:owlArrive .9s cubic-bezier(.2,1.5,.4,1) both}
+.nudge .nbub{position:relative;background:#fff;color:#0a1a3d;border-radius:18px 18px 18px 6px;padding:13px 15px 12px;box-shadow:0 18px 50px rgba(0,0,0,.55);margin-bottom:34px;animation:bubPop .4s .25s ease-out both}
+.nudge .nbub:before{content:"";position:absolute;left:-8px;bottom:10px;border:8px solid transparent;border-right-color:#fff;border-left:0}
+.nudge small{display:block;font-size:10.5px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:#2f7bff}
+.nudge p{margin:4px 0 2px;font-size:17px;font-weight:800;line-height:1.3}
+.nudge p b{color:#0b3fb3}
+.nudge em{display:block;font-style:normal;font-size:12.5px;color:#5b6b8c}
+.nudge .nacts{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.nudge .btn.ghost{background:#eef3ff;color:#0b3fb3;border-color:#c8d9ff}
+@keyframes nudgeIn{from{opacity:0;transform:translateY(40px)}to{opacity:1;transform:none}}
+@keyframes nudgeOut{to{opacity:0;transform:translateY(30px) scale(.96)}}
+@keyframes owlArrive{0%{transform:translateY(80px) rotate(-12deg)}55%{transform:translateY(-14px) rotate(6deg)}75%{transform:translateY(3px) rotate(-2deg)}100%{transform:none}}
+@media (max-width:900px){.nudge{right:10px;left:10px;bottom:84px;max-width:none}.nudge .nbub{flex:1}}
+.nfield .l .note{text-transform:none;letter-spacing:0;font-size:12px}
