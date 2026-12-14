@@ -499,6 +499,19 @@ async function signIn(quiet = false) {
   else if (sync.state === 'error') setTimeout(() => toast(`⚠ Phone & PC sync failed: ${esc(sync.error)}`), 1500);
 }
 // remembered account + session ended: the next tap anywhere reconnects (Google opens and closes by itself)
+/** Ask "are you sure?" inside the open form (browser pop-ups can be switched off by the person, which would silently block deleting). */
+function askInForm(card, html, yesLabel, onYes) {
+  card.querySelector('.ask')?.remove();
+  const acts = card.querySelector('.acts');
+  acts.insertAdjacentHTML('beforebegin', `<div class="ask"><span>${html}</span><div><button type="button" class="btn ghost sm" data-no>Keep it</button><button type="button" class="btn danger sm" data-yes>${yesLabel}</button></div></div>`);
+  const box = card.querySelector('.ask');
+  box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  box.querySelector('[data-no]').onclick = () => box.remove();
+  box.querySelector('[data-yes]').onclick = onYes;
+}
+/** Deleted things are remembered for a while, so another device's copy cannot bring them back. */
+function markDeleted(...ids) { state.deleted ||= {}; for (const id of ids) state.deleted[id] = Date.now(); }
+
 function askWhichData() {
   return new Promise(res => openModal(`<div class="frm">
     <div class="hd"><div><small>Google account</small><h2>Which TasKing data should this device use?</h2></div></div>
@@ -611,14 +624,14 @@ function routineForm(r, opts = {}) {
     });
     card.querySelectorAll('#daysRow button').forEach(b => b.onclick = () => b.classList.toggle('on'));
     card.querySelectorAll('[data-close]').forEach(b => b.onclick = closeModal);
-    card.querySelector('[data-del]')?.addEventListener('click', () => {
-      if (!confirm(`Delete the routine “${r.name}”? It will also be removed from Google Calendar.`)) return;
+    card.querySelector('[data-del]')?.addEventListener('click', () => askInForm(card, `Delete the routine <b>${esc(r.name)}</b>? It also leaves Google Calendar.`, 'Yes, delete', () => {
       if (r.gcalId) state.gcalDeletes.push(r.gcalId);
       state.routines = state.routines.filter(x => x.id !== r.id);
+      markDeleted(r.id);
       Object.keys(state.done).forEach(k => k.startsWith(r.id + '|') && delete state.done[k]);
       Object.keys(state.overrides).forEach(k => k.startsWith(r.id + '|') && delete state.overrides[k]);
       save(); closeModal(); render(); toast(`Deleted <b>${esc(r.name)}</b>`); pushChanges();
-    });
+    }));
     f.onsubmit = e => {
       e.preventDefault();
       const fd = new FormData(f), name = fd.get('name').trim(), repeat = pick(f, 'repeat');
@@ -662,12 +675,12 @@ function taskForm(t, defaults = {}) {
       const s = f.start.value || '09:00'; f.end.value = D.fromMin(Math.min(D.toMin(s) + Number(b.dataset.m), 1439));
     });
     card.querySelectorAll('[data-close]').forEach(b => b.onclick = closeModal);
-    card.querySelector('[data-del]')?.addEventListener('click', () => {
-      if (!confirm(`Delete “${t.name}”?`)) return;
+    card.querySelector('[data-del]')?.addEventListener('click', () => askInForm(card, `Delete <b>${esc(t.name)}</b>?`, 'Yes, delete', () => {
       if (t.gcalId) state.gcalDeletes.push(t.gcalId);
       state.tasks = state.tasks.filter(x => x.id !== t.id);
+      markDeleted(t.id);
       save(); closeModal(); render(); toast(`Deleted <b>${esc(t.name)}</b>`); pushChanges();
-    });
+    }));
     f.onsubmit = e => {
       e.preventDefault();
       const fd = new FormData(f), name = fd.get('name').trim(), start = fd.get('start'), end = fd.get('end');
@@ -891,10 +904,17 @@ function itemSheet(it, date) {
 
 /* ---------------------------------------------------------- focus timer */
 
-function timerModal(it, date) {
+function timerModal(it, date, opts = {}) {
   if (!it && !state.timer) return;
   if (state.timer && (!it || state.timer.key === it.key)) return runningModal();
-  if (state.timer && it && !confirm(`Stop the timer for “${state.timer.name}” and start “${it.name}”?`)) return;
+  if (state.timer && it && !opts.switchOk) {
+    return openModal(`<div class="frm"><div class="hd"><div><small>Focus timer</small><h2>Switch timers?</h2></div><button type="button" class="ib" data-close>✕</button></div>
+      <p class="help">Stop the timer for <b>${esc(state.timer.name)}</b> and start <b>${esc(it.name)}</b>?</p>
+      <div class="acts"><button type="button" class="btn ghost" data-close>Keep the current one</button><button type="button" class="btn pri" data-sw>Switch</button></div></div>`, card => {
+      card.querySelectorAll('[data-close]').forEach(b => b.onclick = closeModal);
+      card.querySelector('[data-sw]').onclick = () => timerModal(it, date, { switchOk: true });
+    });
+  }
   openModal(`<div class="frm">${T.setupHTML(it, date)}</div>`, card => {
     card.querySelectorAll('[data-close]').forEach(b => b.onclick = closeModal);
     const fb = card.querySelector('#finishBy');
@@ -1290,12 +1310,12 @@ function goalForm(g, draft) {
     card.querySelector('#addStep').onclick = () => { readSteps(); steps.push({ name: '', date: '', start: '', end: '' }); draw(); box.querySelector('.srow:last-child input')?.focus(); };
     card.querySelector('#sugg').onclick = () => { readSteps(); const have = new Set(steps.map(s => s.name.toLowerCase())); steps = steps.filter(s => s.name).concat(suggestSteps(f.name.value, f.deadline.value, f.target.value).filter(s => !have.has(s.name.toLowerCase()))); draw(); };
     card.querySelectorAll('[data-close]').forEach(b => b.onclick = closeModal);
-    card.querySelector('[data-del]')?.addEventListener('click', () => {
-      if (!confirm(`Delete the goal “${g.name}” and its steps?`)) return;
+    card.querySelector('[data-del]')?.addEventListener('click', () => askInForm(card, `Delete the goal <b>${esc(g.name)}</b> and its steps?`, 'Yes, delete', () => {
       for (const s of g.steps) if (s.gcalId) state.gcalDeletes.push(s.gcalId);
       state.goals = state.goals.filter(x => x.id !== g.id);
+      markDeleted(g.id);
       save(); closeModal(); render(); toast(`Deleted goal <b>${esc(g.name)}</b>`); pushChanges();
-    });
+    }));
     f.onsubmit = e => {
       e.preventDefault(); readSteps();
       const name = f.name.value.trim();

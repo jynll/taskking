@@ -53,7 +53,11 @@ const MAPS = ['done', 'overrides', 'reflections', 'focus', 'days', 'sleep', 'rem
 export function merge(base, local, remote) {
   const lw = (local.updatedAt || 0) >= (remote.updatedAt || 0);
   const out = lw ? { ...remote, ...local } : { ...local, ...remote };
-  for (const k of LISTS) out[k] = mergeList(base?.[k], local[k], remote[k], lw);
+  // things deleted on either device stay deleted (kept 90 days)
+  const gone = { ...(remote.deleted || {}), ...(local.deleted || {}) }, cut = Date.now() - 90 * 864e5;
+  for (const k of Object.keys(gone)) if (gone[k] < cut) delete gone[k];
+  out.deleted = gone;
+  for (const k of LISTS) out[k] = mergeList(base?.[k], local[k], remote[k], lw).filter(x => !gone[x.id]);
   for (const k of MAPS) out[k] = mergeMap(base?.[k] || (base ? {} : null), local[k], remote[k], lw);
   out.gcalDeletes = [...new Set([...(remote.gcalDeletes || []), ...(local.gcalDeletes || [])])];
   out.updatedAt = Math.max(Date.now(), (local.updatedAt || 0) + 1, (remote.updatedAt || 0) + 1);

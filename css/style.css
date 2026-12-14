@@ -759,3 +759,5 @@ i.k.ns{background:rgba(255,255,255,.04)}
 @media (max-width:900px){.nudge{right:10px;left:10px;bottom:84px;max-width:none}.nudge .nbub{flex:1}}
 .nfield .l .note{text-transform:none;letter-spacing:0;font-size:12px}
 .l .opt{font-weight:500;text-transform:none;letter-spacing:0;color:var(--dim);margin-left:4px}
+.ask{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px;padding:11px 13px;border-radius:12px;border:1px solid rgba(255,143,168,.45);background:rgba(255,143,168,.08);font-size:13px;animation:bubPop .25s ease-out}
+.ask > div{display:flex;gap:6px}
