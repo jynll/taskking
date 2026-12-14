@@ -413,7 +413,6 @@ function renderGsync() {
   // phone top bar: your Google picture when signed in, a "G" otherwise (green dot = connected)
   const m = $('#macct');
   if (m) { m.innerHTML = acct?.picture ? `<img src="${esc(acct.picture)}" alt="" referrerpolicy="no-referrer">` : 'G'; m.classList.toggle('on', gcal.connected); m.title = acct ? acct.email : 'Sign in with Google'; }
-  armReconnect();
 }
 
 /* ------------------------------------------------ Google account + sync */
@@ -435,17 +434,6 @@ async function signIn(quiet = false) {
   else if (sync.state === 'error') setTimeout(() => toast(`⚠ Phone & PC sync failed: ${esc(sync.error)}`), 1500);
 }
 // remembered account + session ended: the next tap anywhere reconnects (Google opens and closes by itself)
-let armed = false;
-function armReconnect() {
-  if (armed || gcal.connected || !account() || !clientId()) return;
-  armed = true;
-  const go = e => {
-    if (e.target.closest?.('#modal')) return;
-    removeEventListener('click', go, true); armed = false;
-    signIn(true).then(() => toast(`Reconnected as <b>${esc(gcal.user?.email || '')}</b>`)).catch(err => { gcal.error = err.message; renderGsync(); });
-  };
-  addEventListener('click', go, true);
-}
 function askWhichData() {
   return new Promise(res => openModal(`<div class="frm">
     <div class="hd"><div><small>Google account</small><h2>Which TasKing data should this device use?</h2></div></div>
@@ -456,19 +444,26 @@ function askWhichData() {
   }));
 }
 function welcomeModal() {
+  const last = account();
   openModal(`<div class="frm welcome">
     <div class="wlogo">${owlSVG(64)}<b>Tas<span>King</span></b></div>
     <h2>Plan your day. Keep your routines.</h2>
-    <p class="help">Sign in with Google to connect your <b>Google Calendar</b> and keep the same tasks on your phone and PC. Google will ask you to allow TasKing once.</p>
+    ${last ? `<p class="help">Welcome back! Continue with the account you used last time, or pick a different one.</p>`
+      : `<p class="help">Sign in with Google to connect your <b>Google Calendar</b> and keep the same tasks on your phone and PC. Google will ask you to allow TasKing once.</p>`}
     <div class="err" id="werr"></div>
-    <div class="acts col"><button class="btn pri gbtn" data-in><span class="g">G</span> Continue with Google</button><button class="btn ghost" data-guest>Use without signing in</button></div>
+    <div class="acts col">${last ? `<button class="btn pri gbtn" data-again>${last.picture ? `<img class="av" src="${esc(last.picture)}" alt="" referrerpolicy="no-referrer">` : '<span class="g">G</span>'} Continue as ${esc(last.email)}</button>
+      <button class="btn ghost gbtn" data-in><span class="g">G</span> Use another Google account</button>`
+      : `<button class="btn pri gbtn" data-in><span class="g">G</span> Continue with Google</button>`}<button class="btn ghost" data-guest>Use without signing in</button></div>
     <p class="note">Your tasks stay private: they are saved in this browser and in your own Google account.</p></div>`, card => {
     card.querySelector('[data-guest]').onclick = () => { localStorage.setItem('tk.guest', '1'); closeModal(); };
-    card.querySelector('[data-in]').onclick = async e => {
+    // "Use another" / first sign-in: Google always shows its account picker. "Continue as": quick, no picker.
+    const go = quiet => async e => {
       e.currentTarget.disabled = true;
-      try { closeModal(); await signIn(); toast(`Signed in as <b>${esc(gcal.user?.email || '')}</b> ✓`); }
+      try { closeModal(); await signIn(quiet); toast(`Signed in as <b>${esc(gcal.user?.email || '')}</b> ✓`); }
       catch (err) { welcomeModal(); $('#werr').textContent = err.message; }
     };
+    card.querySelector('[data-in]').onclick = go(false);
+    card.querySelector('[data-again]')?.addEventListener('click', go(true));
   });
 }
 
@@ -1634,7 +1629,7 @@ T.tick();
 onSave(queuePush);
 onRemoteChange(onlyStatus => { if (onlyStatus) renderGsync(); else render(); });
 if (gcal.connected) afterConnect();
-else if (clientId() && !account() && !localStorage.getItem('tk.guest') && !wantOpen) welcomeModal();
+else if (clientId() && (account() || !localStorage.getItem('tk.guest')) && !wantOpen) welcomeModal();
 if (wantOpen === 'google') googleModal();
 if (wantOpen === 'new-routine') routineForm();
 if (wantOpen === 'new-task') taskForm(null, { date: D.iso(cur) });
