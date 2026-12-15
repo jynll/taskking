@@ -875,3 +875,13 @@ i.rt-fblue{background:#4d96ff!important}
 .glb{grid-column:1/-1;height:5px;border-radius:3px;background:#18223d;overflow:hidden;display:block}
 .glb i{display:block;height:100%;border-radius:3px;background:#2f7bff}
 .gl.main .glb i{background:#ffd23f}
+
+/* hide the right panel: a slim rail keeps each goal's progress */
+.rail{display:none}
+.app.noright{grid-template-columns:232px 1fr 56px}
+.app.noright .right{display:none}
+.app.noright .rail{display:flex;flex-direction:column;align-items:center;gap:10px;padding:18px 0;background:var(--panel);border-left:1px solid var(--line);overflow:auto}
+.rail .gtog{width:34px;height:30px;padding:0;font-size:16px}
+.rr{position:relative;display:grid;place-items:center;text-decoration:none;color:inherit}
+.rr b{position:absolute;font-size:10px;font-weight:800}
+@media (max-width:860px){.app.noright .rail{display:none}}

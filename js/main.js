@@ -131,6 +131,7 @@ function render() {
   if (cal && state.settings.lastCal !== view && !(isMobile() && view === 'day' && D.sameDay(cur, D.today()))) { state.settings.lastCal = view; save(true); }
   $$('[data-nav=cal]').forEach(a => a.href = `#${state.settings.lastCal || 'month'}/${D.iso(cur)}`);
   $('#app').classList.toggle('wide', !cal);
+  $('#app').classList.toggle('noright', cal && !!state.settings.rightHidden);
   $$('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + view));
   $$('[data-v]').forEach(a => { a.classList.toggle('on', a.dataset.v === view); a.href = `#${a.dataset.v}/${D.iso(cur)}`; });
   $$('[data-nav]').forEach(a => a.classList.toggle('on',
@@ -277,8 +278,8 @@ function taskRow(i, d) {
   const live = isLive(i, d);
   const today = isToday(D.iso(d));
   const ck = i.kind === 'gcal' ? `<span class="gd" title="From Google Calendar">G</span>`
-    : today ? `<button class="ck" data-act="toggle-done" aria-label="Mark done">${i.done ? '✓' : ''}</button>`
-    : `<span class="ck off" title="${d < D.today() ? 'Past day' : 'You can check this off on the day'}">${i.done ? '✓' : ''}</span>`;
+    : today || d < D.today() ? `<button class="ck" data-act="toggle-done" aria-label="Mark done">${i.done ? '✓' : ''}</button>`
+    : `<span class="ck off" title="You can check this off on the day">${i.done ? '✓' : ''}</span>`;
   const sub = [timeText(i), i.kind === 'routine' ? (i.moved ? '⇄ moved this day' : `↻ ${i.rep}`) : i.kind === 'gcal' ? 'Google Calendar' : '', i.focusMin ? `◆ ${fmtMins(i.focusMin)} focus` : ''].filter(Boolean).join(' · ');
   const timing = state.timer?.key === i.key;
   const play = !today || i.kind === 'gcal' || i.allDay || i.done ? '' : `<button class="play${timing ? ' on' : ''}" data-act="timer" aria-label="Focus timer" title="Focus timer">${timing ? '◆' : '▶'}</button>`;
@@ -333,6 +334,11 @@ function renderRight() {
   }
   const html = goalRingsHTML();
   const g = $('#rgoals'); if (g._html !== html) { g.innerHTML = html; g._html = html; }
+  const day = cur && ['month', 'week', 'day'].includes(view) ? cur : D.today();
+  let rail = $('#rail'); if (!rail) { rail = document.createElement('div'); rail.id = 'rail'; rail.className = 'rail'; $('#app').appendChild(rail); }
+  const rh = `<button class="gtog" data-act="right-show" title="Show the Goals panel">‹</button>${activeGoals(day).map(x => { const p = goalProgress(x);
+    return `<a class="rr" href="#goals" title="${esc(x.name)} · ${p.pct}%">${ringSVG(p.pct, 34, 4, x.type === 'main' ? '#ffd23f' : '#2f7bff')}<b>${p.pct}</b></a>`; }).join('')}`;
+  if (rail._html !== rh) { rail.innerHTML = rh; rail._html = rh; }
 }
 
 function activeGoals(day) {
@@ -349,14 +355,11 @@ function goalRingsHTML() {
   const day = cur && ['month', 'week', 'day'].includes(view) ? cur : D.today();
   const list = activeGoals(day);
   const when = D.sameDay(day, D.today()) ? 'today' : day.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  if (!list.length) return `<h3 class="rh3">Goals <small>${when}</small></h3><button class="gmini" data-act="new-goal"><small>★ Main goal</small><b>Set your main goal</b><em>e.g. “Monetize my YouTube channel in 1 month”</em></button>`;
+  if (!list.length) return `<h3 class="rh3">Goals <span class="rh3r"><small>${when}</small><button class="gtog" data-act="right-hide" title="Hide this panel">Hide ›</button></span></h3><button class="gmini" data-act="new-goal"><small>★ Main goal</small><b>Set your main goal</b><em>e.g. “Monetize my YouTube channel in 1 month”</em></button>`;
   const left = g => { const l = daysLeft(g); return l == null ? 'No deadline' : l > 1 ? `${l} days left` : l === 1 ? '1 day left' : l === 0 ? 'Due today' : 'Late'; };
   const next = g => g.steps.find(s => !s.done);
   const [main, ...rest] = list[0].type === 'main' ? list : [null, ...list];
-  const small = !!state.settings.goalsSmall;
-  let h = `<h3 class="rh3">Goals <span class="rh3r"><small>${when}</small><button class="gtog" data-act="goals-size" title="${small ? 'Show the goal cards' : 'Hide the goal cards, keep the progress'}">${small ? 'Show' : 'Hide'}</button></span></h3>`;
-  if (small) return h + `<div class="glist">${list.map(g => { const p = goalProgress(g), m = g.type === 'main';
-    return `<a class="gl${m ? ' main' : ''}" href="#goals" title="${esc(g.name)} · ${p.done} of ${p.total} steps · ${left(g)}"><span class="gln">${m ? '★ ' : ''}${esc(g.name)}</span><b>${p.pct}%</b><i class="glb"><i style="width:${p.pct}%"></i></i></a>`; }).join('')}</div>`;
+  let h = `<h3 class="rh3">Goals <span class="rh3r"><small>${when}</small><button class="gtog" data-act="right-hide" title="Hide this panel">Hide ›</button></span></h3>`;
   if (main) { const p = goalProgress(main), n = next(main);
     h += `<a class="gbig" href="#goals"><div class="gtop"><div class="rw">${ringSVG(p.pct, 64, 8, '#ffd23f')}<b>${p.pct}%</b></div>
       <div><small>★ Main goal</small><em>${p.done} of ${p.total} steps</em><em>${left(main)}</em></div></div>
@@ -844,7 +847,7 @@ document.addEventListener('click', e => {
     case 'new-task': taskForm(null, { date: a.dataset.date || D.iso(view === 'routines' ? D.today() : cur) }); break;
     case 'new-routine': routineForm(); break;
     case 'new-goal': goalForm(); break;
-    case 'goals-size': e.preventDefault(); state.settings.goalsSmall = !state.settings.goalsSmall; save(true); renderRight(); break;
+    case 'right-hide': case 'right-show': e.preventDefault(); state.settings.rightHidden = a.dataset.act === 'right-hide'; save(true); render(); break;
     case 'edit-goal': goalForm(state.goals.find(g => g.id === a.dataset.gid)); break;
     case 'goal-step': toggleGoalStep(a.dataset.sid); break;
     case 'voice': voiceModal(a.dataset.mode); break;
@@ -874,10 +877,12 @@ document.addEventListener('click', e => {
     case 'open-item-chip': openItem(null, null, a.dataset.date, a.dataset.key); break;
     case 'open-item': if (host) openItem(host.dataset.kind, host.dataset.id, host.dataset.date, host.dataset.key); break;
     case 'toggle-done': {
-      if (!isToday(host.dataset.date)) break;
+      const past = host.dataset.date < D.iso(D.today());
+      if (!isToday(host.dataset.date) && !past) break;
       const it = findItem(host.dataset.key, host.dataset.date); if (!it) break;
       const now = !it.done;
       setDone(it, now);
+      if (past) { toast(`Marked <b>${esc(it.name)}</b> as ${now ? 'done' : 'not done'}`, () => setDone(it, !now)); break; }
       if (now) { if (state.timer?.key === it.key) T.finish(); reflectModal({ ...it, done: true }, host.dataset.date, true); }
       else toast(`Marked <b>${esc(it.name)}</b> as not done`);
       break;
@@ -931,7 +936,8 @@ function itemSheet(it, date) {
     ${it.refl?.text || it.refl?.mood ? `<div class="rnote"><span class="rl">Your reflection ${it.refl.mood ? MOODS[it.refl.mood] : ''}</span>${esc(it.refl.text || '')}</div>` : ''}
     <div class="acts">
       <button class="btn ${isToday(date) ? 'ghost' : 'pri'}" data-edit>Edit${r ? ' routine' : it.kind === 'goal' ? ' goal' : ''}</button>
-      ${!isToday(date) ? (it.refl?.text ? '<button class="btn ghost" data-refl>📝 Reflection</button>' : '')
+      ${date < D.iso(D.today()) ? `${it.refl?.text ? '<button class="btn ghost" data-refl>📝 Reflection</button>' : ''}${it.done ? '<button class="btn ghost" data-undone>Not done</button>' : '<button class="btn ghost" data-pdone>✓ Mark done</button>'}`
+        : !isToday(date) ? (it.refl?.text ? '<button class="btn ghost" data-refl>📝 Reflection</button>' : '')
         : it.done ? '<button class="btn ghost" data-undone>Not done</button><button class="btn pri" data-refl>📝 Reflection</button>'
         : `<button class="btn ghost" data-done>✓ Done</button><button class="btn pri" data-timer>${timing ? '◆ Open timer' : '▶ Focus timer'}</button>`}
     </div></div>`, card => {
@@ -939,6 +945,7 @@ function itemSheet(it, date) {
     card.querySelector('[data-edit]').onclick = () => { closeModal(); if (r) routineForm(r); else if (it.kind === 'goal') goalForm(state.goals.find(g => g.id === it.gid)); else taskForm(state.tasks.find(t => t.id === it.id)); };
     card.querySelector('[data-timer]')?.addEventListener('click', () => timerModal(it, date));
     card.querySelector('[data-done]')?.addEventListener('click', () => { setDone(it, true); if (state.timer?.key === it.key) T.finish(); reflectModal({ ...it, done: true }, date, true); });
+    card.querySelector('[data-pdone]')?.addEventListener('click', () => { setDone(it, true); closeModal(); toast(`Marked <b>${esc(it.name)}</b> as done`, () => setDone(it, false)); });
     card.querySelector('[data-undone]')?.addEventListener('click', () => { setDone(it, false); closeModal(); toast(`Marked <b>${esc(it.name)}</b> as not done`); });
     card.querySelector('[data-refl]')?.addEventListener('click', () => reflectModal(it, date));
     card.querySelector('[data-reset]')?.addEventListener('click', () => {
