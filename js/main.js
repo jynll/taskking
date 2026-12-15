@@ -85,7 +85,7 @@ function itemsFor(d) {
     if (r && routineOn(r, D.fromIso(orig))) out.push(mk(r, orig, o));
   }
   for (const t of state.tasks) if (t.date === s) out.push({
-    kind: 'task', id: t.id, key: t.id, orig: t.date, name: t.name, cat: t.category,
+    kind: 'task', id: t.id, key: t.id, orig: t.date, name: t.name, cat: t.category, notes: t.notes || '',
     start: t.start, end: t.end, priority: t.priority, done: !!t.done, nudges: t.nudges || [],
   });
   for (const g of state.goals) for (const st of g.steps) if (st.date === s) out.push({
@@ -100,8 +100,10 @@ const findItem = (key, date) => itemsFor(D.fromIso(date)).find(i => i.key === ke
 const lenOf = i => { let m = D.toMin(i.end) - D.toMin(i.start); if (m <= 0) m += 1440; return m; };
 const fmtMins = m => { const h = Math.floor(m / 60), r = m % 60; return h && r ? `${h}h ${r}m` : h ? `${h}h` : `${r}m`; };
 // colors by kind: goal = yellow, routine = cyan (church in white text), own task = solid blue
-const ROUTINE_TINT = { faith: 'rt-faith', youtube: 'rt-yt', family: 'rt-family', health: 'rt-gym', work: 'rt-focus', focus: 'rt-focus' };
-const clsOf = i => i.cat === 'gcal' ? 'c-gcal' : i.kind === 'goal' ? 'c-goal' : i.kind === 'routine' ? `c-cyan ${ROUTINE_TINT[i.cat] || ''}` : 'c-blue';
+const ROUTINE_TINT = { faith: 'rt-faith', youtube: 'rt-focus', family: 'rt-family', health: 'rt-gym', work: 'rt-focus', focus: 'rt-focus', home: 'rt-home' };
+// routines are see-through glass; my own tasks use the same colours, filled in; a task with no category is white with blue writing
+const clsOf = i => i.cat === 'gcal' ? 'c-gcal' : i.kind === 'goal' ? 'c-goal' : i.kind === 'routine' ? `c-cyan ${ROUTINE_TINT[i.cat] || ''}`
+  : ROUTINE_TINT[i.cat] ? `c-cyan ${ROUTINE_TINT[i.cat]} tk` : 'c-cyan t-plain tk';
 const goalOf = r => r.goalId && state.goals.find(g => g.id === r.goalId);
 const isToday = date => date === D.iso(D.today());
 const timeText = i => i.allDay ? 'All day' : `${D.fmt12(i.start)} – ${D.fmt12(i.end)}`;
@@ -694,6 +696,7 @@ function taskForm(t, defaults = {}) {
   openModal(`<form class="frm" id="f">
     <div class="hd"><div><small>${isNew ? 'New task' : 'Edit task'}</small><h2>${isNew ? (t.date < D.iso(base) ? 'What did you do?' : 'What do you need to do?') : esc(t.name)}</h2></div><button type="button" class="ib" data-close>✕</button></div>
     <label class="l">Task</label><input type="text" name="name" value="${esc(t.name)}" placeholder="e.g. Edit YouTube video" maxlength="80">
+    <label class="l">Description <span class="opt">optional</span></label><textarea name="notes" rows="2" maxlength="1000" placeholder="Details, links, what to bring…">${esc(t.notes || '')}</textarea>
     <label class="l">Day</label><input type="date" name="date" value="${t.date}">
     <div class="two"><div><label class="l">Starts</label><input type="time" name="start" value="${t.start}" step="300"></div><div><label class="l">Ends</label><input type="time" name="end" value="${t.end}" step="300"></div></div>
     <div class="chips" data-field="len" style="margin-top:10px">${[[30, '30 min'], [60, '1 h'], [120, '2 h'], [180, '3 h']].map(([m, l]) => `<button type="button" data-m="${m}">${l}</button>`).join('')}</div>
@@ -724,7 +727,7 @@ function taskForm(t, defaults = {}) {
       const fd = new FormData(f), name = fd.get('name').trim(), start = fd.get('start'), end = fd.get('end');
       const err = !name ? 'Give the task a name.' : !fd.get('date') ? 'Pick a day.' : !start || !end ? 'Set a start and end time.' : start === end ? 'End time must be different from start time.' : '';
       if (err) { card.querySelector('#ferr').textContent = err; return; }
-      const data = { name, date: fd.get('date'), start, end, category: pick(f, 'category'), priority: f.priority.checked, sync: f.sync.checked, nudges: readNudges(card), dirty: true };
+      const data = { name, notes: (fd.get('notes') || '').trim(), date: fd.get('date'), start, end, category: pick(f, 'category'), priority: f.priority.checked, sync: f.sync.checked, nudges: readNudges(card), dirty: true };
       if (isNew) state.tasks.push({ id: uid(), done: data.date < D.iso(D.today()), gcalId: null, ...data });
       else Object.assign(state.tasks.find(x => x.id === t.id), data);
       save(); closeModal(); render(); toast(`${isNew ? 'Added' : 'Saved'} <b>${esc(name)}</b> · ${D.fromIso(data.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}`); pushChanges(); defaults.onSaved?.();
@@ -917,7 +920,7 @@ function itemSheet(it, date) {
   const timing = state.timer?.key === it.key;
   openModal(`<div class="frm sheet">
     <div class="hd"><div><small>${c.icon} ${c.label}${r ? ` · ↻ ${esc(it.rep)}` : ''}</small><h2>${it.priority ? '<span class="star">★</span> ' : ''}${esc(it.name)}</h2>
-      <div class="when">${dl} · ${timeText(it)}${it.allDay ? '' : ' · ' + D.dur(it.start, it.end)}</div>${it.linkGoal ? `<div class="gtag big">🎯 Toward your goal: <b>${esc(it.linkGoal)}</b></div>` : ''}</div><button type="button" class="ib" data-close>✕</button></div>
+      <div class="when">${dl} · ${timeText(it)}${it.allDay ? '' : ' · ' + D.dur(it.start, it.end)}</div>${it.linkGoal ? `<div class="gtag big">🎯 Toward your goal: <b>${esc(it.linkGoal)}</b></div>` : ''}${it.notes ? `<p class="tnotes">${esc(it.notes)}</p>` : ''}</div><button type="button" class="ib" data-close>✕</button></div>
     ${it.moved ? `<div class="moved"><span>⇄ Moved for this day only (usually ${D.fmt12(timeOn(r, D.fromIso(it.orig)).start)}${it.orig !== date ? `, ${D.DOW[D.wd(D.fromIso(it.orig))]}` : ''})</span><button class="lk" data-reset>Put back</button></div>` : ''}
     ${it.done || it.focusMin ? `<div class="gain">${it.done ? '<div class="y"><b>✓ Done</b>finished</div>' : ''}${it.focusMin ? `<div><b>${fmtMins(it.focusMin)}</b>focused</div>` : ''}</div>` : ''}
     ${it.refl?.text || it.refl?.mood ? `<div class="rnote"><span class="rl">Your reflection ${it.refl.mood ? MOODS[it.refl.mood] : ''}</span>${esc(it.refl.text || '')}</div>` : ''}
@@ -1272,6 +1275,7 @@ function applyToAll(r, it, date, start, end, prevOverride) {
 document.addEventListener('pointerup', e => endDrag(e, false));
 document.addEventListener('pointercancel', e => endDrag(e, true));
 
+{ let moved = false; for (const x of [...state.routines, ...state.tasks]) if (x.category === 'youtube') { x.category = 'focus'; x.dirty = true; moved = true; } if (moved) save(); }
 if (gcal.connected) pushChanges();
 setInterval(() => { if (!drag && !$('#modal').classList.contains('on')) render(); }, 60000);
 matchMedia('(max-width:860px)').addEventListener('change', render);

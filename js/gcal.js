@@ -130,7 +130,7 @@ function rrule(r) {
   }
 }
 
-function body(name, date, start, end, { nudges = [], ...extra } = {}) {
+function body(name, date, start, end, { nudges = [], notes = '', ...extra } = {}) {
   const mins = [...new Set([...(state.settings.remindMins ? [state.settings.remindMins] : []), ...nudges.map(n => n.mins)])].slice(0, 5);
   const overnight = end === '24:00' || end <= start;
   const endDate = overnight ? iso(addDays(fromIso(date), 1)) : date;
@@ -140,7 +140,7 @@ function body(name, date, start, end, { nudges = [], ...extra } = {}) {
     end: { dateTime: `${endDate}T${end === '24:00' ? '00:00' : end}:00`, timeZone: TZ },
     extendedProperties: { private: { taskking: '1' } },
     reminders: mins.length ? { useDefault: false, overrides: mins.map(m => ({ method: 'popup', minutes: m })) } : { useDefault: true },
-    ...(nudges.length ? { description: '🦉 Reminders from TasKing:\n' + nudges.map(n => `• ${n.mins ? `${n.mins >= 60 && n.mins % 60 === 0 ? n.mins / 60 + ' h' : n.mins + ' min'} before` : 'At the start'}: ${n.text}`).join('\n') } : {}),
+    ...(nudges.length || notes ? { description: [notes, nudges.length ? '🦉 Reminders from TasKing:\n' + nudges.map(n => `• ${n.mins ? `${n.mins >= 60 && n.mins % 60 === 0 ? n.mins / 60 + ' h' : n.mins + ' min'} before` : 'At the start'}: ${n.text}`).join('\n') : ''].filter(Boolean).join('\n\n') } : {}),
     ...extra,
   };
 }
@@ -199,7 +199,7 @@ function eventFor(r, date) {
 
 async function syncTask(t) {
   if (!t.sync) { if (t.gcalId) { await remove(t.gcalId); t.gcalId = null; } t.dirty = false; return; }
-  await upsert(t, body((t.done ? '✓ ' : '') + (t.priority ? '★ ' : '') + t.name, t.date, t.start, t.end, { nudges: t.nudges }));
+  await upsert(t, body((t.done ? '✓ ' : '') + (t.priority ? '★ ' : '') + t.name, t.date, t.start, t.end, { nudges: t.nudges, notes: t.notes || '' }));
   t.dirty = false;
 }
 

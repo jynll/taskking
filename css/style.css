@@ -806,3 +806,34 @@ i.rt-faith{background:#fff!important;box-shadow:0 0 0 1.5px #2f7bff} i.rt-yt{bac
 @media (max-width:860px){.blk .gtag{font-size:8px;padding:0 3px}}
 .c-cyan.rt-faith{background:linear-gradient(135deg,rgba(255,255,255,.9),rgba(232,240,255,.78));color:#1554d6}
 .blk.rt-faith small{color:#3a5fa8}
+
+/* church: beige with khaki writing */
+.c-cyan.rt-faith{background:linear-gradient(135deg,rgba(245,235,212,.92),rgba(228,214,184,.82));color:#6b5a2e;box-shadow:inset 3px 0 0 #b8a06a}
+.blk.c-cyan.rt-faith{border-color:rgba(240,228,200,.8)}
+.blk.rt-faith small{color:#7d6b3e}
+.chip.rt-faith{color:#6b5a2e}
+i.rt-faith{background:#e9dcc0!important;box-shadow:0 0 0 1.5px #b8a06a}
+.rcard.rt-faith{background:linear-gradient(160deg,rgba(245,235,212,.2),rgba(228,214,184,.06) 60%),rgba(15,22,40,.55);border-color:rgba(232,218,186,.5)}
+.rcard.rt-faith .ic{background:rgba(245,235,212,.88)}
+/* home: warm orange */
+.c-cyan.rt-home{background:linear-gradient(135deg,rgba(255,159,67,.36),rgba(255,130,40,.16));color:#ffe9d4;box-shadow:inset 3px 0 0 #ff9f43}
+.blk.c-cyan.rt-home{border-color:rgba(255,180,110,.5)}
+i.rt-home{background:#ff9f43!important}
+.rcard.rt-home{background:linear-gradient(160deg,rgba(255,159,67,.22),rgba(255,130,40,.05) 60%),rgba(15,22,40,.55);border-color:rgba(255,180,110,.45)}
+.rcard.rt-home .ic{background:rgba(255,159,67,.25)}
+/* my own tasks: same colours, filled in more, no glass blur */
+.c-cyan.tk{backdrop-filter:none;-webkit-backdrop-filter:none}
+.c-cyan.tk.rt-family{background:linear-gradient(135deg,#e2475a,#b9303f);color:#fff}
+.c-cyan.tk.rt-gym{background:linear-gradient(135deg,#2fbf6c,#1f9654);color:#fff}
+.c-cyan.tk.rt-focus{background:linear-gradient(135deg,#8f55f0,#6b3ad0);color:#fff}
+.c-cyan.tk.rt-home{background:linear-gradient(135deg,#f28a2e,#d06a17);color:#fff}
+.c-cyan.tk.rt-faith{background:linear-gradient(135deg,#f5ebd4,#e2d2ae);color:#5e4e24}
+.c-cyan.tk small{opacity:.85}
+/* a task with no category: white with blue writing */
+.c-cyan.t-plain{background:#fff;color:#1d5fe0;box-shadow:inset 3px 0 0 #2f7bff}
+.blk.c-cyan.t-plain{border-color:#d7e4ff}
+.blk.t-plain small{color:#3d6fd6;opacity:1}
+.chip.t-plain{color:#1d5fe0}
+i.t-plain{background:#fff!important;box-shadow:0 0 0 1.5px #2f7bff}
+.frm textarea{width:100%;background:var(--panel2);border:1px solid var(--line2);border-radius:10px;padding:9px 12px;font:inherit;font-size:14px;color:var(--text);outline:0;resize:vertical}
+.tnotes{margin:8px 0 0;font-size:13px;line-height:1.5;color:#c9d6ef;white-space:pre-wrap}

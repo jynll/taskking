@@ -74,9 +74,9 @@ function repeatBase(r) {
 
 export const CATS = {
   focus: { label: 'Focus', icon: '▶', cls: 'c-blue' },
-  youtube: { label: 'YouTube', icon: '📺', cls: 'c-navy' },
   health: { label: 'Health', icon: '🏋️', cls: 'c-cyan' },
   family: { label: 'Family', icon: '🎒', cls: 'c-navy' },
+  home: { label: 'Home', icon: '🏠', cls: 'c-navy' },
   faith: { label: 'Faith', icon: '⛪', cls: 'c-faith' },
   work: { label: 'Work', icon: '💼', cls: 'c-navy' },
   other: { label: 'Other', icon: '•', cls: 'c-navy' },
