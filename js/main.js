@@ -68,7 +68,9 @@ const readNudges = card => [...card.querySelectorAll('#nlist .nrow')].map(r => (
 
 /* ------------------------------------------------------------------ data */
 
-function itemsFor(d) {
+/** Days from date b to date a (yyyy-mm-dd). */
+const dayDiff = (a, b) => Math.round((D.fromIso(a) - D.fromIso(b)) / 864e5);
+function routinesOn(d) {
   const s = D.iso(d), out = [], ov = state.overrides;
   // a routine day can be moved on its own (drag in week/day view): state.overrides["id|originalDate"]
   const mk = (r, orig, o) => {
@@ -84,18 +86,37 @@ function itemsFor(d) {
     const r = state.routines.find(x => x.id === rid);
     if (r && routineOn(r, D.fromIso(orig))) out.push(mk(r, orig, o));
   }
+  return out;
+}
+/** Where a goal step sits inside its linked routine: minutes from the start of the routine's day (can pass midnight). */
+function stepInRoutine(st, host) {
+  const rs = D.toMin(host.start), rl = lenOf(host);
+  const len = Math.min(Math.max(st.pos?.len || 60, 15), rl), off = Math.min(Math.max(st.pos?.off || 0, 0), rl - len);
+  return { a: rs + off, len };
+}
+function itemsFor(d) {
+  const s = D.iso(d), out = routinesOn(d), y = D.iso(D.addDays(d, -1));
+  let yRoutines = null;
   for (const t of state.tasks) if (t.date === s) out.push({
     kind: 'task', id: t.id, key: t.id, orig: t.date, name: t.name, cat: t.category, notes: t.notes || '',
     start: t.start, end: t.end, priority: t.priority, done: !!t.done, nudges: t.nudges || [],
   });
-  for (const g of state.goals) for (const st of g.steps) if (st.date === s) {
+  for (const g of state.goals) for (const st of g.steps) {
+    if (st.date !== s && st.date !== y) continue;
     const it = { kind: 'goal', id: st.id, gid: g.id, key: 'gs:' + st.id, orig: st.date, name: st.name, goal: g.name, cat: 'goal',
       start: st.start || '', end: st.end || '', allDay: !st.start, done: !!st.done };
-    const host = !st.start && g.routineId && out.find(x => x.kind === 'routine' && x.id === g.routineId);
-    if (host) {   // placed inside the routine: its position is kept as minutes from the routine's start
-      const rs = D.toMin(host.start), rl = lenOf(host);
-      const len = Math.min(Math.max(st.pos?.len || 60, 15), rl), off = Math.min(Math.max(st.pos?.off || 0, 0), rl - len);
-      Object.assign(it, { start: D.fromMin((rs + off) % 1440), end: D.fromMin((rs + off + len) % 1440), allDay: false, inRoutine: host.key });
+    const linked = !st.start && g.routineId;
+    if (st.date === y) {   // yesterday's step placed after midnight inside an overnight routine shows today
+      if (!linked) continue;
+      const host = (yRoutines ||= routinesOn(D.fromIso(y))).find(x => x.id === g.routineId); if (!host) continue;
+      const p = stepInRoutine(st, host); if (p.a < 1440) continue;
+      out.push(Object.assign(it, { start: D.fromMin(p.a - 1440), end: D.fromMin(Math.min(p.a + p.len - 1440, 1439)), allDay: false, inRoutine: host.key, hostDate: y }));
+      continue;
+    }
+    const host = linked && out.find(x => x.kind === 'routine' && x.id === g.routineId);
+    if (host) {   // placed inside the routine
+      const p = stepInRoutine(st, host); if (p.a >= 1440) continue;   // shown on the next day
+      Object.assign(it, { start: D.fromMin(p.a), end: D.fromMin((p.a + p.len) % 1440), allDay: false, inRoutine: host.key, hostDate: s });
     }
     out.push(it);
   }
@@ -218,7 +239,7 @@ function lanes(items) {
     const s = D.toMin(i.start); let e = D.toMin(i.end || i.start); if (e <= s) e = 1440;
     return { ...i, s, e: Math.max(e, s + 20) };
   }).sort((a, b) => a.s - b.s || b.e - a.e);
-  for (const x of ev) if (x.inRoutine) { const host = ev.find(r => r.key === x.inRoutine && !r.cont === !x.cont); if (host) x.inside = host; }
+  for (const x of ev) if (x.inRoutine) { const host = ev.find(r => r.kind === 'routine' && r.key === x.inRoutine && r.s <= x.s && x.s < r.e) || ev.find(r => r.kind === 'routine' && r.key === x.inRoutine); if (host) x.inside = host; }
   for (const x of ev) if (x.kind === 'task') {
     const host = ev.find(r => r.kind === 'routine' && !r.cont === !x.cont && r.s <= x.s && x.e <= r.e && r.e - r.s > x.e - x.s);
     if (host) x.inside = host;
@@ -258,11 +279,11 @@ function column(d, label = '', opt = {}) {
   let h = `<div class="col${tdy ? ' today' : ''}${label ? ' dstart' : ''}" data-date="${s}" style="height:${24 * PX}px">${sleepBands(d)}`;
   for (const x of lanes([...carryOver(d), ...itemsFor(d)])) {
     let top = x.s / 60 * PX + 1, ht = Math.max((x.e - x.s) / 60 * PX - 3, 16);
-    if (x.inside && !x.cont) { const gap = 20 - (x.s - x.inside.s) / 60 * PX; if (gap > 0) { top += gap; ht = Math.max(ht - gap, 16); } }   // keep the routine's name visible
+    if (x.inside && !x.cont && !x.inside.cont) { const gap = 20 - (x.s - x.inside.s) / 60 * PX; if (gap > 0) { top += gap; ht = Math.max(ht - gap, 16); } }   // keep the routine's name visible
     const w = 100 / x.lanes, inn = x.inside ? 12 : 0, jn = x.cont && opt.join;
     h += `<div class="blk ${clsOf(x)}${x.done ? ' isdone' : ''}${x.cont ? ' cont' : ''}${jn ? ' joined' : ''}${x.inside ? ' inner' : ''}${opt.join !== undefined && !x.cont && x.e === 1440 && D.toMin(x.end) > 0 ? ' runsj' : ''}${!x.cont && x.e === 1440 && D.toMin(x.end) > 0 ? ' runs' : ''}${isLive(x, d) ? ' live' : ''}${state.timer?.key === x.key ? ' timing' : ''}" data-kind="${x.kind}" data-id="${esc(x.id)}" data-key="${esc(x.key)}" data-date="${x.cont || s}"${x.cont ? ' data-cont="1"' : ''}
       style="top:${top}px;height:${ht}px;left:calc(${x.lane * w}% + ${3 + inn}px);width:calc(${w}% - ${6 + inn * 2}px)" title="${esc(x.name)} · ${x.cont ? `${D.fmt12(x.realStart)} – ${D.fmt12(x.end)} (from ${D.DOW[D.wd(D.fromIso(x.cont))]})` : timeText(x)}">
-      ${jn ? '' : `<b>${x.cont ? '↳ ' : ''}${x.priority ? '★ ' : ''}${esc(x.name)}</b>${x.linkGoal && x.e - x.s >= 30 ? `<span class="gtag" title="Counts toward your goal">🎯 ${esc(x.linkGoal)}</span>` : ''}${x.e - x.s >= 45 ? `<small>${x.cont ? `${D.fmt12(x.realStart)} – ${D.fmt12(x.end)} · from ${D.DOW[D.wd(D.fromIso(x.cont))]}` : `${D.fmt12(x.start)} – ${D.fmt12(x.end)}`}</small>` : ''}${x.kind === 'routine' ? `<span class="rep" title="${x.moved ? 'Moved for this day only' : 'Routine'}">${x.moved ? '⇄' : '↻'}</span>` : ''}`}${x.kind === 'routine' && !x.cont && x.e - x.s >= 60 ? `<button class="addin" data-act="add-inside" title="Add a task inside ${esc(x.name)}">＋</button>` : ''}${!x.cont && x.e < 1440 && (x.kind === 'task' || x.kind === 'routine' || x.inRoutine) ? '<span class="rsz" title="Drag to change the end time"></span>' : ''}</div>`;
+      ${jn ? '' : `<b>${x.cont ? '↳ ' : ''}${x.priority ? '★ ' : ''}${esc(x.name)}</b>${x.linkGoal && x.e - x.s >= 30 ? `<span class="gtag" title="Counts toward your goal">🎯 ${esc(x.linkGoal)}</span>` : ''}${x.e - x.s >= 45 ? `<small>${x.cont ? `${D.fmt12(x.realStart)} – ${D.fmt12(x.end)} · from ${D.DOW[D.wd(D.fromIso(x.cont))]}` : `${D.fmt12(x.start)} – ${D.fmt12(x.end)}`}</small>` : ''}${x.kind === 'routine' ? `<span class="rep" title="${x.moved ? 'Moved for this day only' : 'Routine'}">${x.moved ? '⇄' : '↻'}</span>` : ''}`}${x.kind === 'routine' && !x.cont && x.e - x.s >= 60 ? `<button class="addin" data-act="add-inside" title="Add a task inside ${esc(x.name)}">＋</button>` : ''}${((!x.cont && x.e < 1440) || jn) && (x.kind === 'task' || x.kind === 'routine' || x.inRoutine) ? '<span class="rsz" title="Drag to change the end time"></span>' : ''}</div>`;
   }
   if (tdy) { const n = new Date(); h += `<div class="now" style="top:${(n.getHours() + n.getMinutes() / 60) * PX}px"></div>`; }
   return h + '</div>';
@@ -1233,7 +1254,8 @@ document.addEventListener('pointerdown', e => {
   const item = findItem(b.dataset.key, b.dataset.date);
   if (!item) return;
   const r = b.getBoundingClientRect();
-  drag = { b, item, date: b.dataset.date, x0: e.clientX, y0: e.clientY, offY: e.clientY - r.top, moved: false, target: null, nodrag: !!b.dataset.cont, resize: !!e.target.closest('.rsz') };
+  drag = { b, item, date: b.dataset.date, x0: e.clientX, y0: e.clientY, offY: e.clientY - r.top, moved: false, target: null, resize: !!e.target.closest('.rsz') };
+  drag.nodrag = !!b.dataset.cont && !drag.resize;
   if (drag.resize) e.preventDefault();
   b.setPointerCapture(e.pointerId);
 });
@@ -1243,11 +1265,14 @@ document.addEventListener('pointermove', e => {
   if (!drag.moved && Math.hypot(dx, dy) < 6) return;
   drag.moved = true;
   if (drag.resize) {
-    const PX = pxPerHour(), s0 = D.toMin(drag.item.start), col = drag.b.closest('.col');
-    let m = Math.round((e.clientY - col.getBoundingClientRect().top) / PX * 60 / 15) * 15;
-    m = Math.max(s0 + 15, Math.min(m, 1440));
+    const PX = pxPerHour(), s0 = D.toMin(drag.item.start), own = drag.b.closest('.col');
+    let col = document.elementFromPoint(e.clientX, e.clientY)?.closest('.col');
+    if (!col || !col.closest('#dtl') || !own.closest('#dtl')) col = own;   // only the Day view runs on past midnight
+    let m = Math.round((e.clientY - col.getBoundingClientRect().top) / PX * 60 / 15) * 15 + 1440 * dayDiff(col.dataset.date, drag.date);
+    m = Math.max(s0 + 15, Math.min(m, own.closest('#dtl') ? s0 + 1425 : 1440));
+    const bTop = Math.max(s0, 1440 * dayDiff(own.dataset.date, drag.date));
     drag.b.classList.add('sizing');
-    drag.b.style.height = Math.max((m - s0) / 60 * PX - 3, 16) + 'px';
+    drag.b.style.height = Math.max((m - bTop) / 60 * PX - 3, 16) + 'px';
     drag.target = { date: drag.date, start: s0, len: m - s0 };
     let z = drag.b.querySelector('.sztip'); if (!z) { z = document.createElement('em'); z.className = 'sztip'; drag.b.appendChild(z); }
     z.textContent = `${D.fmt12(drag.item.start)} – ${D.fmt12(D.fromMin(m % 1440))}`;
@@ -1306,15 +1331,13 @@ function endDrag(e, cancelled) {
 
 /** A goal step inside its routine: moved or resized, it stays within the routine's time. Google keeps the step as an all-day item. */
 function placeInRoutine(d, date) {
-  const [, st] = findGoalStep(d.item.id), host = findItem(d.item.inRoutine, d.date); if (!st || !host) return render();
+  const hd = d.item.hostDate || d.date;
+  const [, st] = findGoalStep(d.item.id), host = findItem(d.item.inRoutine, hd); if (!st || !host) return render();
   const rs = D.toMin(host.start), rl = lenOf(host), before = st.pos ? { ...st.pos } : null;
-  const cur = { off: (D.toMin(d.item.start) - rs + 1440) % 1440, len: lenOf(d.item) };
+  const cur = { off: D.toMin(d.item.start) + 1440 * dayDiff(d.date, hd) - rs, len: lenOf(d.item) };
   let pos;
   if (d.resize) pos = { off: cur.off, len: Math.min(Math.max(d.target.len, 15), rl - cur.off) };
-  else {
-    const shift = date > d.date ? 1440 : date < d.date ? -1440 : 0;
-    pos = { off: Math.min(Math.max(d.target.start + shift - rs, 0), rl - cur.len), len: cur.len };
-  }
+  else pos = { off: Math.min(Math.max(d.target.start + 1440 * dayDiff(date, hd) - rs, 0), rl - cur.len), len: cur.len };
   pos.off = Math.round(pos.off / 15) * 15;
   if (pos.off === cur.off && pos.len === cur.len) return render();
   st.pos = pos; save(); render();
