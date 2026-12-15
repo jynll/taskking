@@ -353,10 +353,14 @@ function goalRingsHTML() {
   const left = g => { const l = daysLeft(g); return l == null ? 'No deadline' : l > 1 ? `${l} days left` : l === 1 ? '1 day left' : l === 0 ? 'Due today' : 'Late'; };
   const next = g => g.steps.find(s => !s.done);
   const [main, ...rest] = list[0].type === 'main' ? list : [null, ...list];
-  let h = `<h3 class="rh3">Goals <small>${when}</small></h3>`;
+  const small = !!state.settings.goalsSmall;
+  let h = `<h3 class="rh3">Goals <span class="rh3r"><small>${when}</small><button class="gtog" data-act="goals-size" title="${small ? 'Show the goal cards' : 'Hide the goal cards, keep the progress'}">${small ? 'Show' : 'Hide'}</button></span></h3>`;
+  if (small) return h + `<div class="glist">${list.map(g => { const p = goalProgress(g), m = g.type === 'main';
+    return `<a class="gl${m ? ' main' : ''}" href="#goals" title="${esc(g.name)} · ${p.done} of ${p.total} steps · ${left(g)}"><span class="gln">${m ? '★ ' : ''}${esc(g.name)}</span><b>${p.pct}%</b><i class="glb"><i style="width:${p.pct}%"></i></i></a>`; }).join('')}</div>`;
   if (main) { const p = goalProgress(main), n = next(main);
-    h += `<a class="gbig" href="#goals"><div class="rw">${ringSVG(p.pct, 92, 10, '#ffd23f')}<b>${p.pct}%</b></div>
-      <div><small>★ Main goal</small><strong>${esc(main.name)}</strong><em>${p.done} of ${p.total} steps · ${left(main)}</em>${n ? `<span class="nx">Next: ${esc(n.name)}${n.date ? ` · ${fmtDay(n.date)}` : ''}</span>` : ''}</div></a>`; }
+    h += `<a class="gbig" href="#goals"><div class="gtop"><div class="rw">${ringSVG(p.pct, 64, 8, '#ffd23f')}<b>${p.pct}%</b></div>
+      <div><small>★ Main goal</small><em>${p.done} of ${p.total} steps</em><em>${left(main)}</em></div></div>
+      <strong>${esc(main.name)}</strong>${n ? `<span class="nx"><u>Next</u>${esc(n.name)}${n.date ? ` · ${fmtDay(n.date)}` : ''}</span>` : ''}</a>`; }
   if (rest.length) h += `<div class="gsmall">${rest.slice(0, 4).map(g => { const p = goalProgress(g);
     return `<a class="gs" href="#goals" title="${esc(g.name)}"><div class="rw">${ringSVG(p.pct, 58, 7, '#2f7bff')}<b>${p.pct}%</b></div><span>${esc(g.name)}</span><em>${left(g)}</em></a>`; }).join('')}</div>`;
   return h;
@@ -840,6 +844,7 @@ document.addEventListener('click', e => {
     case 'new-task': taskForm(null, { date: a.dataset.date || D.iso(view === 'routines' ? D.today() : cur) }); break;
     case 'new-routine': routineForm(); break;
     case 'new-goal': goalForm(); break;
+    case 'goals-size': e.preventDefault(); state.settings.goalsSmall = !state.settings.goalsSmall; save(true); renderRight(); break;
     case 'edit-goal': goalForm(state.goals.find(g => g.id === a.dataset.gid)); break;
     case 'goal-step': toggleGoalStep(a.dataset.sid); break;
     case 'voice': voiceModal(a.dataset.mode); break;

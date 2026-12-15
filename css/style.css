@@ -853,3 +853,25 @@ i.rt-fblue{background:#4d96ff!important}
 .blk.sizing{z-index:30;overflow:visible;box-shadow:0 0 0 2px var(--gold);transition:none;cursor:ns-resize}
 .blk .sztip{position:absolute;left:50%;bottom:-26px;transform:translateX(-50%);white-space:nowrap;background:var(--gold);color:#1a1400;font:700 11px/1 inherit;font-style:normal;padding:4px 8px;border-radius:7px;z-index:6;pointer-events:none}
 @media (hover:none){.blk .rsz{height:14px}.blk .rsz::after{opacity:.45}}
+
+/* Goals panel: roomier main card + hide option */
+.rh3r{display:flex;align-items:center;gap:8px}
+.gtog{background:var(--panel2);border:1px solid var(--line2);color:#cfe0ff;font:600 11px/1 inherit;padding:5px 9px;border-radius:8px;cursor:pointer}
+.gtog:hover{border-color:var(--blue);color:#fff}
+.gbig{flex-direction:column;align-items:stretch;gap:12px;padding:16px}
+.gbig .gtop{display:flex;align-items:center;gap:14px}
+.gbig .gtop .rw b{font-size:15px}
+.gbig .gtop small{margin-bottom:4px}
+.gbig .gtop em{line-height:1.45}
+.gbig strong{-webkit-line-clamp:3;font-size:15px;line-height:1.35;margin:0}
+.gbig .nx{margin:0;padding-top:10px;border-top:1px solid rgba(255,210,63,.18);white-space:normal;display:block;overflow:visible;line-height:1.4}
+.gbig .nx u{text-decoration:none;display:block;font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+.glist{display:flex;flex-direction:column;gap:6px}
+.gl{display:grid;grid-template-columns:1fr auto;gap:5px 8px;align-items:center;padding:9px 11px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);text-decoration:none;color:inherit;transition:border-color .15s}
+.gl:hover{border-color:var(--blue)}
+.gl.main{border-color:rgba(255,210,63,.4)}
+.gln{font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.gl b{font-size:12px;font-weight:800;color:#cfe0ff}
+.glb{grid-column:1/-1;height:5px;border-radius:3px;background:#18223d;overflow:hidden;display:block}
+.glb i{display:block;height:100%;border-radius:3px;background:#2f7bff}
+.gl.main .glb i{background:#ffd23f}
