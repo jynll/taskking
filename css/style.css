@@ -845,3 +845,11 @@ i.rt-fblue{background:#4d96ff!important}
 .rcard.rt-fblue{background:linear-gradient(160deg,rgba(77,150,255,.24),rgba(47,123,255,.06) 60%),rgba(15,22,40,.55);border-color:rgba(120,175,255,.45)}
 .rcard.rt-fblue .ic{background:rgba(77,150,255,.28)}
 .rcard.imp{border-color:rgba(255,210,63,.6)}
+
+/* drag the bottom edge of a block to resize it */
+.blk .rsz{position:absolute;left:0;right:0;bottom:0;height:9px;cursor:ns-resize;touch-action:none;z-index:3}
+.blk .rsz::after{content:'';position:absolute;left:50%;bottom:3px;width:22px;height:3px;margin-left:-11px;border-radius:2px;background:currentColor;opacity:0;transition:opacity .15s}
+.blk:hover .rsz::after,.blk.sizing .rsz::after{opacity:.55}
+.blk.sizing{z-index:30;overflow:visible;box-shadow:0 0 0 2px var(--gold);transition:none;cursor:ns-resize}
+.blk .sztip{position:absolute;left:50%;bottom:-26px;transform:translateX(-50%);white-space:nowrap;background:var(--gold);color:#1a1400;font:700 11px/1 inherit;font-style:normal;padding:4px 8px;border-radius:7px;z-index:6;pointer-events:none}
+@media (hover:none){.blk .rsz{height:14px}.blk .rsz::after{opacity:.45}}

@@ -244,7 +244,7 @@ function column(d, label = '') {
     const w = 100 / x.lanes;
     h += `<div class="blk ${clsOf(x)}${x.done ? ' isdone' : ''}${x.cont ? ' cont' : ''}${!x.cont && x.e === 1440 && D.toMin(x.end) > 0 ? ' runs' : ''}${isLive(x, d) ? ' live' : ''}${state.timer?.key === x.key ? ' timing' : ''}" data-kind="${x.kind}" data-id="${esc(x.id)}" data-key="${esc(x.key)}" data-date="${x.cont || s}"${x.cont ? ' data-cont="1"' : ''}
       style="top:${top}px;height:${ht}px;left:calc(${x.lane * w}% + 3px);width:calc(${w}% - 6px)" title="${esc(x.name)} · ${x.cont ? `${D.fmt12(x.realStart)} – ${D.fmt12(x.end)} (from ${D.DOW[D.wd(D.fromIso(x.cont))]})` : timeText(x)}">
-      <b>${x.cont ? '↳ ' : ''}${x.priority ? '★ ' : ''}${esc(x.name)}</b>${x.linkGoal && x.e - x.s >= 30 ? `<span class="gtag" title="Counts toward your goal">🎯 ${esc(x.linkGoal)}</span>` : ''}${x.e - x.s >= 45 ? `<small>${x.cont ? `${D.fmt12(x.realStart)} – ${D.fmt12(x.end)} · from ${D.DOW[D.wd(D.fromIso(x.cont))]}` : `${D.fmt12(x.start)} – ${D.fmt12(x.end)}`}</small>` : ''}${x.kind === 'routine' ? `<span class="rep" title="${x.moved ? 'Moved for this day only' : 'Routine'}">${x.moved ? '⇄' : '↻'}</span>` : ''}</div>`;
+      <b>${x.cont ? '↳ ' : ''}${x.priority ? '★ ' : ''}${esc(x.name)}</b>${x.linkGoal && x.e - x.s >= 30 ? `<span class="gtag" title="Counts toward your goal">🎯 ${esc(x.linkGoal)}</span>` : ''}${x.e - x.s >= 45 ? `<small>${x.cont ? `${D.fmt12(x.realStart)} – ${D.fmt12(x.end)} · from ${D.DOW[D.wd(D.fromIso(x.cont))]}` : `${D.fmt12(x.start)} – ${D.fmt12(x.end)}`}</small>` : ''}${x.kind === 'routine' ? `<span class="rep" title="${x.moved ? 'Moved for this day only' : 'Routine'}">${x.moved ? '⇄' : '↻'}</span>` : ''}${!x.cont && x.e < 1440 && (x.kind === 'task' || x.kind === 'routine') ? '<span class="rsz" title="Drag to change the end time"></span>' : ''}</div>`;
   }
   if (tdy) { const n = new Date(); h += `<div class="now" style="top:${(n.getHours() + n.getMinutes() / 60) * PX}px"></div>`; }
   return h + '</div>';
@@ -1194,7 +1194,8 @@ document.addEventListener('pointerdown', e => {
   const item = findItem(b.dataset.key, b.dataset.date);
   if (!item) return;
   const r = b.getBoundingClientRect();
-  drag = { b, item, date: b.dataset.date, x0: e.clientX, y0: e.clientY, offY: e.clientY - r.top, moved: false, target: null, nodrag: !!b.dataset.cont };
+  drag = { b, item, date: b.dataset.date, x0: e.clientX, y0: e.clientY, offY: e.clientY - r.top, moved: false, target: null, nodrag: !!b.dataset.cont, resize: !!e.target.closest('.rsz') };
+  if (drag.resize) e.preventDefault();
   b.setPointerCapture(e.pointerId);
 });
 document.addEventListener('pointermove', e => {
@@ -1202,6 +1203,17 @@ document.addEventListener('pointermove', e => {
   const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
   if (!drag.moved && Math.hypot(dx, dy) < 6) return;
   drag.moved = true;
+  if (drag.resize) {
+    const PX = pxPerHour(), s0 = D.toMin(drag.item.start), col = drag.b.closest('.col');
+    let m = Math.round((e.clientY - col.getBoundingClientRect().top) / PX * 60 / 15) * 15;
+    m = Math.max(s0 + 15, Math.min(m, 1440));
+    drag.b.classList.add('sizing');
+    drag.b.style.height = Math.max((m - s0) / 60 * PX - 3, 16) + 'px';
+    drag.target = { date: drag.date, start: s0, len: m - s0 };
+    let z = drag.b.querySelector('.sztip'); if (!z) { z = document.createElement('em'); z.className = 'sztip'; drag.b.appendChild(z); }
+    z.textContent = `${D.fmt12(drag.item.start)} – ${D.fmt12(D.fromMin(m % 1440))}`;
+    return;
+  }
   drag.b.classList.add('lift');
   drag.b.style.transform = `translate(${dx}px,${dy}px) rotate(-2deg)`;
   drag.b.style.pointerEvents = 'none';
@@ -1226,6 +1238,18 @@ function endDrag(e, cancelled) {
   dragJustEnded = true; setTimeout(() => dragJustEnded = false, 50);
   if (cancelled || !d.target) { render(); return; }
   const start = D.fromMin(d.target.start), end = D.fromMin((d.target.start + d.target.len) % 1440), date = d.target.date;
+  if (d.resize) {
+    if (end === d.item.end) { render(); return; }
+    if (d.item.kind === 'task') {
+      const t = state.tasks.find(x => x.id === d.item.id); if (!t) return render();
+      const before = t.end; t.end = end; t.dirty = true;
+      save(); render(); pushChanges();
+      toast(`<b>${esc(t.name)}</b> now ends at ${D.fmt12(end)}${gcal.connected && t.sync !== false ? ' · Google updated' : ''}`, () => { t.end = before; t.dirty = true; save(); render(); pushChanges(); });
+      return;
+    }
+    moveRoutineDay(d.item, d.date, d.item.start, end, true);
+    return;
+  }
   if (date === d.date && start === d.item.start) { render(); return; }
   if (d.item.kind === 'task' || d.item.kind === 'goal') {
     const t = d.item.kind === 'goal' ? findGoalStep(d.item.id)[1] : state.tasks.find(x => x.id === d.item.id); if (!t) return render();
@@ -1241,13 +1265,13 @@ function endDrag(e, cancelled) {
 }
 
 /** A routine was dropped somewhere else: move only that day, and offer to change every repeat. */
-function moveRoutineDay(it, date, start, end) {
+function moveRoutineDay(it, date, start, end, resized = false) {
   const r = state.routines.find(x => x.id === it.id); if (!r) return;
   const prev = state.overrides[it.key] ? { ...state.overrides[it.key] } : null;
   state.overrides[it.key] = { date, start, end, dirty: true };
   save(); render(); pushChanges();
   const every = { daily: 'Every day', weekdays: 'Every weekday', weekly: 'Every week', monthly: 'Every month' }[r.repeat] || 'Always';
-  toast(`Moved <b>${esc(r.name)}</b> to ${whenText(date, start)} · this day only`, () => {
+  toast(resized ? `<b>${esc(r.name)}</b> ends at ${D.fmt12(end)} · this day only` : `Moved <b>${esc(r.name)}</b> to ${whenText(date, start)} · this day only`, () => {
     state.overrides[it.key] = prev ? { ...prev, dirty: true } : { date: it.orig, ...timeOn(r, D.fromIso(it.orig)), dirty: true };
     save(); render(); pushChanges();
   }, [{ label: every, fn: () => applyToAll(r, it, date, start, end, prev) }]);
