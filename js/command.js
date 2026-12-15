@@ -14,7 +14,8 @@ const CAT_WORDS = [
   ['faith', /church|worship|mass|pray|bible|service|devotion/i],
   ['health', /gym|workout|work out|exercise|run|jog|walk|yoga|sleep|cardio/i],
   ['family', /sister|brother|mom|dad|mother|father|kids?|family|school run|wife|husband|lola|lolo/i],
-  ['focus', /youtube|video|script|edit|record|thumbnail|content|study|read|write/i],
+  ['youtube', /youtube|\byt\b|video|thumbnail|vlog|upload/i],
+  ['focus', /script|edit|record|content|study|read|write|focus|deep work/i],
   ['work', /github|repo|project|code|coding|work|meeting|client|email|app/i],
 ];
 const catOf = t => (CAT_WORDS.find(([, re]) => re.test(t)) || ['other'])[0];

@@ -771,3 +771,38 @@ i.k.ns{background:rgba(255,255,255,.04)}
 .dtr input{padding:7px 9px}
 .dtimes{display:flex;flex-wrap:wrap;gap:4px 12px;margin:2px 0 8px;font-size:12px;color:#b9c7e3}
 .dtimes b{color:#e8f1ff;font-weight:600;margin-right:2px}
+
+/* routine colours by category: see-through glass, tinted (my own tasks stay solid blue) */
+.c-cyan.rt-faith{background:linear-gradient(135deg,rgba(255,255,255,.62),rgba(235,242,255,.42));color:#1d5fe0;box-shadow:inset 3px 0 0 #2f7bff}
+.blk.c-cyan.rt-faith{border-color:rgba(255,255,255,.7)}
+.blk.rt-faith small{color:#2a4f9c;opacity:1}
+.c-cyan.rt-yt{background:linear-gradient(135deg,rgba(255,214,64,.36),rgba(255,190,30,.16));color:#fff3c4;box-shadow:inset 3px 0 0 #ffd23f}
+.blk.c-cyan.rt-yt{border-color:rgba(255,220,100,.5)}
+.c-cyan.rt-family{background:linear-gradient(135deg,rgba(255,92,108,.36),rgba(255,60,80,.16));color:#ffe1e4;box-shadow:inset 3px 0 0 #ff5c6c}
+.blk.c-cyan.rt-family{border-color:rgba(255,120,135,.5)}
+.c-cyan.rt-gym{background:linear-gradient(135deg,rgba(70,225,130,.34),rgba(40,200,110,.15));color:#ddffe9;box-shadow:inset 3px 0 0 #46e182}
+.blk.c-cyan.rt-gym{border-color:rgba(110,235,160,.5)}
+.c-cyan.rt-focus{background:linear-gradient(135deg,rgba(168,112,255,.38),rgba(140,80,255,.16));color:#efe4ff;box-shadow:inset 3px 0 0 #a870ff}
+.blk.c-cyan.rt-focus{border-color:rgba(190,150,255,.5)}
+i.rt-faith{background:#fff!important;box-shadow:0 0 0 1.5px #2f7bff} i.rt-yt{background:#ffd23f!important} i.rt-family{background:#ff5c6c!important} i.rt-gym{background:#46e182!important} i.rt-focus{background:#a870ff!important}
+.chip.rt-faith{color:#1d5fe0}
+/* routine cards share the colour */
+.rcard.rt-faith{background:linear-gradient(160deg,rgba(255,255,255,.2),rgba(220,232,255,.06) 60%),rgba(15,22,40,.55);border-color:rgba(255,255,255,.45)}
+.rcard.rt-faith .ic{background:rgba(255,255,255,.85)}
+.rcard.rt-yt{background:linear-gradient(160deg,rgba(255,214,64,.22),rgba(255,190,30,.05) 60%),rgba(15,22,40,.55);border-color:rgba(255,220,100,.45)}
+.rcard.rt-yt .ic{background:rgba(255,214,64,.25)}
+.rcard.rt-family{background:linear-gradient(160deg,rgba(255,92,108,.22),rgba(255,60,80,.05) 60%),rgba(15,22,40,.55);border-color:rgba(255,120,135,.45)}
+.rcard.rt-family .ic{background:rgba(255,92,108,.25)}
+.rcard.rt-gym{background:linear-gradient(160deg,rgba(70,225,130,.2),rgba(40,200,110,.05) 60%),rgba(15,22,40,.55);border-color:rgba(110,235,160,.45)}
+.rcard.rt-gym .ic{background:rgba(70,225,130,.25)}
+.rcard.rt-focus{background:linear-gradient(160deg,rgba(168,112,255,.24),rgba(140,80,255,.06) 60%),rgba(15,22,40,.55);border-color:rgba(190,150,255,.45)}
+.rcard.rt-focus .ic{background:rgba(168,112,255,.28)}
+.rcard.imp{border-color:rgba(255,210,63,.6)}
+/* goal link tag */
+.gtag{display:inline-block;max-width:100%;margin:2px 0 1px;padding:1px 6px;border-radius:6px;font-size:10px;font-weight:600;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(255,210,63,.2);color:#ffe58a;border:1px solid rgba(255,210,63,.45)}
+.blk .gtag{display:block;width:fit-content}
+.blk.rt-faith .gtag,.blk.rt-yt .gtag{background:rgba(20,30,60,.75)}
+.gtag.big{font-size:12px;padding:4px 9px;margin:6px 0 0;white-space:normal;font-weight:500}
+@media (max-width:860px){.blk .gtag{font-size:8px;padding:0 3px}}
+.c-cyan.rt-faith{background:linear-gradient(135deg,rgba(255,255,255,.9),rgba(232,240,255,.78));color:#1554d6}
+.blk.rt-faith small{color:#3a5fa8}

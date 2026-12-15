@@ -74,7 +74,7 @@ function itemsFor(d) {
   const mk = (r, orig, o) => {
     const key = `${r.id}|${orig}`, u = timeOn(r, D.fromIso(orig));
     return { kind: 'routine', id: r.id, key, orig, moved: !!o && (o.date !== orig || o.start !== u.start || o.end !== u.end), name: r.name, cat: r.category,
-      start: o ? o.start : u.start, end: o ? o.end : u.end, priority: r.priority, done: !!state.done[key], rep: repeatLabel(r), nudges: r.nudges || [] };
+      start: o ? o.start : u.start, end: o ? o.end : u.end, priority: r.priority, done: !!state.done[key], rep: repeatLabel(r), nudges: r.nudges || [], linkGoal: goalOf(r)?.name || '' };
   };
   for (const r of state.routines) if (routineOn(r, d)) { const o = ov[`${r.id}|${s}`]; if (!o || o.date === s) out.push(mk(r, s, o)); }
   for (const [k, o] of Object.entries(ov)) {
@@ -100,7 +100,9 @@ const findItem = (key, date) => itemsFor(D.fromIso(date)).find(i => i.key === ke
 const lenOf = i => { let m = D.toMin(i.end) - D.toMin(i.start); if (m <= 0) m += 1440; return m; };
 const fmtMins = m => { const h = Math.floor(m / 60), r = m % 60; return h && r ? `${h}h ${r}m` : h ? `${h}h` : `${r}m`; };
 // colors by kind: goal = yellow, routine = cyan (church in white text), own task = solid blue
-const clsOf = i => i.cat === 'gcal' ? 'c-gcal' : i.kind === 'goal' ? 'c-goal' : i.kind === 'routine' ? (i.cat === 'faith' ? 'c-cyan c-white' : 'c-cyan') : 'c-blue';
+const ROUTINE_TINT = { faith: 'rt-faith', youtube: 'rt-yt', family: 'rt-family', health: 'rt-gym', work: 'rt-focus', focus: 'rt-focus' };
+const clsOf = i => i.cat === 'gcal' ? 'c-gcal' : i.kind === 'goal' ? 'c-goal' : i.kind === 'routine' ? `c-cyan ${ROUTINE_TINT[i.cat] || ''}` : 'c-blue';
+const goalOf = r => r.goalId && state.goals.find(g => g.id === r.goalId);
 const isToday = date => date === D.iso(D.today());
 const timeText = i => i.allDay ? 'All day' : `${D.fmt12(i.start)} – ${D.fmt12(i.end)}`;
 const isLive = (i, d) => {
@@ -240,7 +242,7 @@ function column(d, label = '') {
     const w = 100 / x.lanes;
     h += `<div class="blk ${clsOf(x)}${x.done ? ' isdone' : ''}${x.cont ? ' cont' : ''}${!x.cont && x.e === 1440 && D.toMin(x.end) > 0 ? ' runs' : ''}${isLive(x, d) ? ' live' : ''}${state.timer?.key === x.key ? ' timing' : ''}" data-kind="${x.kind}" data-id="${esc(x.id)}" data-key="${esc(x.key)}" data-date="${x.cont || s}"${x.cont ? ' data-cont="1"' : ''}
       style="top:${top}px;height:${ht}px;left:calc(${x.lane * w}% + 3px);width:calc(${w}% - 6px)" title="${esc(x.name)} · ${x.cont ? `${D.fmt12(x.realStart)} – ${D.fmt12(x.end)} (from ${D.DOW[D.wd(D.fromIso(x.cont))]})` : timeText(x)}">
-      <b>${x.cont ? '↳ ' : ''}${x.priority ? '★ ' : ''}${esc(x.name)}</b>${x.e - x.s >= 45 ? `<small>${x.cont ? `${D.fmt12(x.realStart)} – ${D.fmt12(x.end)} · from ${D.DOW[D.wd(D.fromIso(x.cont))]}` : `${D.fmt12(x.start)} – ${D.fmt12(x.end)}`}</small>` : ''}${x.kind === 'routine' ? `<span class="rep" title="${x.moved ? 'Moved for this day only' : 'Routine'}">${x.moved ? '⇄' : '↻'}</span>` : ''}</div>`;
+      <b>${x.cont ? '↳ ' : ''}${x.priority ? '★ ' : ''}${esc(x.name)}</b>${x.linkGoal && x.e - x.s >= 30 ? `<span class="gtag" title="Counts toward your goal">🎯 ${esc(x.linkGoal)}</span>` : ''}${x.e - x.s >= 45 ? `<small>${x.cont ? `${D.fmt12(x.realStart)} – ${D.fmt12(x.end)} · from ${D.DOW[D.wd(D.fromIso(x.cont))]}` : `${D.fmt12(x.start)} – ${D.fmt12(x.end)}`}</small>` : ''}${x.kind === 'routine' ? `<span class="rep" title="${x.moved ? 'Moved for this day only' : 'Routine'}">${x.moved ? '⇄' : '↻'}</span>` : ''}</div>`;
   }
   if (tdy) { const n = new Date(); h += `<div class="now" style="top:${(n.getHours() + n.getMinutes() / 60) * PX}px"></div>`; }
   return h + '</div>';
@@ -396,10 +398,12 @@ function renderRoutines() {
     const c = CATS[r.category] || CATS.other;
     const days = r.repeat === 'monthly' ? '' : `<div class="days">${D.DOW1.map((l, i) => `<span class="${routineOn({ ...r, active: true, since: '' }, D.addDays(D.startOfWeek(D.today()), i)) ? 'on' : ''}">${l}</span>`).join('')}</div>`;
     const sync = !r.sync ? '<span class="badge local">Only here</span>' : r.gcalId && !r.dirty ? '<span class="badge ok">✓ In Google</span>' : '<span class="badge wait">Waits for Google</span>';
-    return `<div class="rcard${r.priority ? ' imp' : ''}${r.active ? '' : ' off'}" data-kind="routine" data-id="${r.id}">
+    const lg = goalOf(r);
+    return `<div class="rcard ${ROUTINE_TINT[r.category] || ''}${r.priority ? ' imp' : ''}${r.active ? '' : ' off'}" data-kind="routine" data-id="${r.id}">
       <div class="rh"><div class="ic">${c.icon}</div><div><b>${r.priority ? '<span class="star">★</span> ' : ''}${esc(r.name)}</b><small>${c.label} · ${hasDayTimes(r) ? 'Times differ by day' : `${D.fmt12(r.start)} – ${D.fmt12(r.end)}`}</small></div>
       <label class="sw" title="Routine on/off"><input type="checkbox" data-act="toggle-active" ${r.active ? 'checked' : ''}><i></i></label></div>
       ${days}
+      ${lg ? `<div class="gtag big">🎯 Toward your goal: <b>${esc(lg.name)}</b></div>` : ''}
       ${hasDayTimes(r) ? `<div class="dtimes">${routineDays(r).map(w => { const t = r.times?.[w] || r; return `<span><b>${D.DOW[w]}</b> ${D.fmt12(t.start)} – ${D.fmt12(t.end)}</span>`; }).join('')}</div>` : ''}
       <div class="rmeta"><span>${repeatLabel(r)}${hasDayTimes(r) ? '' : ' · ' + D.dur(r.start, r.end)}</span>${sync}<button class="lk" data-act="open-item">Edit</button></div></div>`;
   }).join('') : '<div class="empty">No routines yet. Add your first one.</div>';
@@ -611,6 +615,7 @@ function routineForm(r, opts = {}) {
       <div><label class="l">Ends on <span class="opt">optional</span></label><input type="date" name="until" value="${r.until || ''}"></div></div>
     <div class="chips untilq" style="margin-top:8px"><button type="button" data-until="">No end</button><button type="button" data-until="7">1 week</button><button type="button" data-until="30">1 month</button><button type="button" data-until="90">3 months</button></div>
     <div class="row"><span><b>★ Important</b> (shows a star)</span>${sw('priority', r.priority)}</div>
+    ${state.goals.length ? `<label class="l">🎯 Counts toward a goal <span class="opt">optional</span></label><select name="goalId"><option value="">No goal</option>${state.goals.map(g => `<option value="${g.id}" ${g.id === r.goalId ? 'selected' : ''}>${g.type === 'main' ? '★ ' : ''}${esc(g.name)}</option>`).join('')}</select>` : ''}
     ${nudgesField(r.nudges)}
     <div class="row"><span>Add to Google Calendar</span>${sw('sync', r.sync)}</div>
     <div class="err" id="ferr"></div>
@@ -674,7 +679,7 @@ function routineForm(r, opts = {}) {
       });
       if (!err && dtErr) { card.querySelector('#ferr').textContent = dtErr; return; }
       if (err) { card.querySelector('#ferr').textContent = err; return; }
-      const data = { name, category: pick(f, 'category'), repeat, days, monthDay: md || 1, start, end, times, since: fd.get('since') || D.iso(D.today()), until: fd.get('until') || '', priority: f.priority.checked, sync: f.sync.checked, nudges: readNudges(card), dirty: true };
+      const data = { name, category: pick(f, 'category'), repeat, days, monthDay: md || 1, start, end, times, goalId: fd.get('goalId') || '', since: fd.get('since') || D.iso(D.today()), until: fd.get('until') || '', priority: f.priority.checked, sync: f.sync.checked, nudges: readNudges(card), dirty: true };
       if (isNew) state.routines.push({ id: uid(), active: true, gcalId: null, ...data });
       else Object.assign(state.routines.find(x => x.id === r.id), data, { active: true });
       save(); closeModal(); render(); toast(`${isNew ? 'Added' : 'Saved'} routine <b>${esc(name)}</b>`); pushChanges(); opts.onSaved?.();
@@ -912,7 +917,7 @@ function itemSheet(it, date) {
   const timing = state.timer?.key === it.key;
   openModal(`<div class="frm sheet">
     <div class="hd"><div><small>${c.icon} ${c.label}${r ? ` · ↻ ${esc(it.rep)}` : ''}</small><h2>${it.priority ? '<span class="star">★</span> ' : ''}${esc(it.name)}</h2>
-      <div class="when">${dl} · ${timeText(it)}${it.allDay ? '' : ' · ' + D.dur(it.start, it.end)}</div></div><button type="button" class="ib" data-close>✕</button></div>
+      <div class="when">${dl} · ${timeText(it)}${it.allDay ? '' : ' · ' + D.dur(it.start, it.end)}</div>${it.linkGoal ? `<div class="gtag big">🎯 Toward your goal: <b>${esc(it.linkGoal)}</b></div>` : ''}</div><button type="button" class="ib" data-close>✕</button></div>
     ${it.moved ? `<div class="moved"><span>⇄ Moved for this day only (usually ${D.fmt12(timeOn(r, D.fromIso(it.orig)).start)}${it.orig !== date ? `, ${D.DOW[D.wd(D.fromIso(it.orig))]}` : ''})</span><button class="lk" data-reset>Put back</button></div>` : ''}
     ${it.done || it.focusMin ? `<div class="gain">${it.done ? '<div class="y"><b>✓ Done</b>finished</div>' : ''}${it.focusMin ? `<div><b>${fmtMins(it.focusMin)}</b>focused</div>` : ''}</div>` : ''}
     ${it.refl?.text || it.refl?.mood ? `<div class="rnote"><span class="rl">Your reflection ${it.refl.mood ? MOODS[it.refl.mood] : ''}</span>${esc(it.refl.text || '')}</div>` : ''}
