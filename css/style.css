@@ -931,3 +931,26 @@ i.rt-fblue{background:#4d96ff!important}
 /* a goal step inside its routine: solid gold card */
 .blk.inner.c-goal{background:linear-gradient(160deg,#4a3b0c,#2c2408);border:1px solid rgba(255,210,63,.65);color:#ffe58a}
 .blk.inner.c-goal small{color:rgba(255,229,138,.75)}
+
+/* main goal steps in the right panel: drag them onto the calendar */
+.gsteps{display:flex;flex-direction:column;gap:6px}
+.gsh{font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--muted);display:flex;justify-content:space-between;align-items:baseline;padding:0 2px}
+.gsh small{text-transform:none;letter-spacing:0;font-weight:600;font-size:10.5px}
+.gst{display:flex;align-items:center;gap:9px;padding:8px 9px 8px 10px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);cursor:grab;touch-action:none;user-select:none;transition:border-color .15s,opacity .15s}
+.gst:hover{border-color:rgba(255,210,63,.55)}
+.gst.free{border-style:dashed}
+.gst.dragging{opacity:.45}
+.gst .ck{flex:none;width:20px;height:20px}
+.gst span{flex:1;min-width:0;display:flex;flex-direction:column}
+.gst b{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gst em{font-style:normal;font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gst.free em{color:#ffd23f}
+.gst.done b{text-decoration:line-through;color:var(--muted)}
+.gst .grip{font-style:normal;color:var(--muted);letter-spacing:-2px;font-size:13px}
+.sghost{position:fixed;z-index:9999;pointer-events:none;padding:7px 12px;border-radius:10px;background:#2c2408;border:1px solid rgba(255,210,63,.7);color:#ffe58a;font-size:12.5px;font-weight:700;box-shadow:0 12px 30px rgba(0,0,0,.6);opacity:.85}
+.sghost.ok{opacity:1;box-shadow:0 0 0 2px var(--gold),0 12px 30px rgba(0,0,0,.6)}
+/* take a placed step off the calendar */
+.blk .unplace{position:absolute;top:3px;right:4px;width:18px;height:18px;border-radius:6px;background:rgba(0,0,0,.3);color:inherit;font-size:10px;line-height:1;display:grid;place-items:center;opacity:0;transition:opacity .15s;z-index:4}
+.blk:hover .unplace{opacity:1}
+.blk .unplace:hover{background:rgba(255,90,110,.6);color:#fff}
+@media (hover:none){.blk .unplace{opacity:.8}}
