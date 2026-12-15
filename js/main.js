@@ -209,15 +209,21 @@ function lanes(items) {
     const s = D.toMin(i.start); let e = D.toMin(i.end || i.start); if (e <= s) e = 1440;
     return { ...i, s, e: Math.max(e, s + 20) };
   }).sort((a, b) => a.s - b.s || b.e - a.e);
+  for (const x of ev) if (x.kind === 'task') {
+    const host = ev.find(r => r.kind === 'routine' && !r.cont === !x.cont && r.s <= x.s && x.e <= r.e && r.e - r.s > x.e - x.s);
+    if (host) x.inside = host;
+  }
+  const outer = ev.filter(x => !x.inside);
   let group = [], gEnd = -1; const groups = [];
-  for (const x of ev) { if (group.length && x.s >= gEnd) { groups.push(group); group = []; gEnd = -1; } group.push(x); gEnd = Math.max(gEnd, x.e); }
+  for (const x of outer) { if (group.length && x.s >= gEnd) { groups.push(group); group = []; gEnd = -1; } group.push(x); gEnd = Math.max(gEnd, x.e); }
   if (group.length) groups.push(group);
   for (const g of groups) {
     const ends = [];
     for (const x of g) { let l = ends.findIndex(e => e <= x.s); if (l < 0) { l = ends.length; ends.push(0); } ends[l] = x.e; x.lane = l; }
     g.forEach(x => x.lanes = ends.length);
   }
-  return ev;
+  for (const x of ev) if (x.inside) { x.lane = x.inside.lane; x.lanes = x.inside.lanes; }
+  return [...outer, ...ev.filter(x => x.inside)];
 }
 
 /** Items from the day before that run past midnight (e.g. 10 PM – 3 AM): shown again from 12 AM, still belonging to the first day. */
@@ -237,15 +243,16 @@ function sleepBands(d) {
   return h;
 }
 
-function column(d, label = '') {
+function column(d, label = '', opt = {}) {
   const PX = pxPerHour(), s = D.iso(d), tdy = D.sameDay(d, D.today());
   let h = `<div class="col${tdy ? ' today' : ''}${label ? ' dstart' : ''}" data-date="${s}" style="height:${24 * PX}px">${label ? `<span class="dlab">${label}</span>` : ''}${sleepBands(d)}`;
   for (const x of lanes([...carryOver(d), ...itemsFor(d)])) {
-    const top = x.s / 60 * PX + 1, ht = Math.max((x.e - x.s) / 60 * PX - 3, 16);
-    const w = 100 / x.lanes;
-    h += `<div class="blk ${clsOf(x)}${x.done ? ' isdone' : ''}${x.cont ? ' cont' : ''}${!x.cont && x.e === 1440 && D.toMin(x.end) > 0 ? ' runs' : ''}${isLive(x, d) ? ' live' : ''}${state.timer?.key === x.key ? ' timing' : ''}" data-kind="${x.kind}" data-id="${esc(x.id)}" data-key="${esc(x.key)}" data-date="${x.cont || s}"${x.cont ? ' data-cont="1"' : ''}
-      style="top:${top}px;height:${ht}px;left:calc(${x.lane * w}% + 3px);width:calc(${w}% - 6px)" title="${esc(x.name)} · ${x.cont ? `${D.fmt12(x.realStart)} – ${D.fmt12(x.end)} (from ${D.DOW[D.wd(D.fromIso(x.cont))]})` : timeText(x)}">
-      <b>${x.cont ? '↳ ' : ''}${x.priority ? '★ ' : ''}${esc(x.name)}</b>${x.linkGoal && x.e - x.s >= 30 ? `<span class="gtag" title="Counts toward your goal">🎯 ${esc(x.linkGoal)}</span>` : ''}${x.e - x.s >= 45 ? `<small>${x.cont ? `${D.fmt12(x.realStart)} – ${D.fmt12(x.end)} · from ${D.DOW[D.wd(D.fromIso(x.cont))]}` : `${D.fmt12(x.start)} – ${D.fmt12(x.end)}`}</small>` : ''}${x.kind === 'routine' ? `<span class="rep" title="${x.moved ? 'Moved for this day only' : 'Routine'}">${x.moved ? '⇄' : '↻'}</span>` : ''}${!x.cont && x.e < 1440 && (x.kind === 'task' || x.kind === 'routine') ? '<span class="rsz" title="Drag to change the end time"></span>' : ''}</div>`;
+    let top = x.s / 60 * PX + 1, ht = Math.max((x.e - x.s) / 60 * PX - 3, 16);
+    if (x.inside && !x.cont) { const gap = 20 - (x.s - x.inside.s) / 60 * PX; if (gap > 0) { top += gap; ht = Math.max(ht - gap, 16); } }   // keep the routine's name visible
+    const w = 100 / x.lanes, inn = x.inside ? 12 : 0, jn = x.cont && opt.join;
+    h += `<div class="blk ${clsOf(x)}${x.done ? ' isdone' : ''}${x.cont ? ' cont' : ''}${jn ? ' joined' : ''}${x.inside ? ' inner' : ''}${opt.join !== undefined && !x.cont && x.e === 1440 && D.toMin(x.end) > 0 ? ' runsj' : ''}${!x.cont && x.e === 1440 && D.toMin(x.end) > 0 ? ' runs' : ''}${isLive(x, d) ? ' live' : ''}${state.timer?.key === x.key ? ' timing' : ''}" data-kind="${x.kind}" data-id="${esc(x.id)}" data-key="${esc(x.key)}" data-date="${x.cont || s}"${x.cont ? ' data-cont="1"' : ''}
+      style="top:${top}px;height:${ht}px;left:calc(${x.lane * w}% + ${3 + inn}px);width:calc(${w}% - ${6 + inn * 2}px)" title="${esc(x.name)} · ${x.cont ? `${D.fmt12(x.realStart)} – ${D.fmt12(x.end)} (from ${D.DOW[D.wd(D.fromIso(x.cont))]})` : timeText(x)}">
+      ${jn ? '' : `<b>${x.cont ? '↳ ' : ''}${x.priority ? '★ ' : ''}${esc(x.name)}</b>${x.linkGoal && x.e - x.s >= 30 ? `<span class="gtag" title="Counts toward your goal">🎯 ${esc(x.linkGoal)}</span>` : ''}${x.e - x.s >= 45 ? `<small>${x.cont ? `${D.fmt12(x.realStart)} – ${D.fmt12(x.end)} · from ${D.DOW[D.wd(D.fromIso(x.cont))]}` : `${D.fmt12(x.start)} – ${D.fmt12(x.end)}`}</small>` : ''}${x.kind === 'routine' ? `<span class="rep" title="${x.moved ? 'Moved for this day only' : 'Routine'}">${x.moved ? '⇄' : '↻'}</span>` : ''}`}${x.kind === 'routine' && !x.cont && x.e - x.s >= 60 ? `<button class="addin" data-act="add-inside" title="Add a task inside ${esc(x.name)}">＋</button>` : ''}${!x.cont && x.e < 1440 && (x.kind === 'task' || x.kind === 'routine') ? '<span class="rsz" title="Drag to change the end time"></span>' : ''}</div>`;
   }
   if (tdy) { const n = new Date(); h += `<div class="now" style="top:${(n.getHours() + n.getMinutes() / 60) * PX}px"></div>`; }
   return h + '</div>';
@@ -297,8 +304,11 @@ function renderDay() {
   // continuous timeline: yesterday, this day and tomorrow stacked, so scrolling past midnight runs into the next day
   $('#dtl').innerHTML = [-1, 0, 1].map(o => {
     const d = D.addDays(cur, o), lab = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) + (D.sameDay(d, D.today()) ? ' · Today' : '');
-    return hoursCol(`${D.DOW[D.wd(d)]} ${d.getDate()}`) + column(d, lab);
+    return hoursCol(`${D.DOW[D.wd(d)]} ${d.getDate()}`) + column(d, lab, { join: o >= 0 });
   }).join('');
+  const ad = itemsFor(cur).filter(x => x.allDay);
+  $('#dad').innerHTML = ad.length ? `<span class="adl">All day</span>${ad.map(x => `<span class="chip ${clsOf(x)}${x.done ? ' isdone' : ''}" data-act="open-item-chip" data-key="${esc(x.key)}" data-date="${D.iso(cur)}">${x.kind === 'goal' ? '🎯 ' : ''}${esc(x.name)}</span>`).join('')}` : '';
+  $('#dad').hidden = !ad.length;
   const items = itemsFor(cur), mine = items.filter(i => i.kind !== 'gcal');
   const done = mine.filter(i => i.done).length;
   const mins = mine.filter(i => !i.allDay).reduce((a, i) => { let m = D.toMin(i.end) - D.toMin(i.start); if (m <= 0) m += 1440; return a + m; }, 0);
@@ -847,6 +857,13 @@ document.addEventListener('click', e => {
     case 'new-task': taskForm(null, { date: a.dataset.date || D.iso(view === 'routines' ? D.today() : cur) }); break;
     case 'new-routine': routineForm(); break;
     case 'new-goal': goalForm(); break;
+    case 'add-inside': {
+      e.stopPropagation();
+      const b = a.closest('.blk'), it = findItem(b.dataset.key, b.dataset.date); if (!it) break;
+      const s0 = D.toMin(it.start); let e0 = D.toMin(it.end); if (e0 <= s0) e0 = 1440;
+      taskForm(null, { date: b.dataset.date, start: it.start, end: D.fromMin(Math.min(s0 + 60, e0) % 1440), category: it.cat || 'other' });
+      break;
+    }
     case 'right-hide': case 'right-show': e.preventDefault(); state.settings.rightHidden = a.dataset.act === 'right-hide'; save(true); render(); break;
     case 'edit-goal': goalForm(state.goals.find(g => g.id === a.dataset.gid)); break;
     case 'goal-step': toggleGoalStep(a.dataset.sid); break;
@@ -1202,7 +1219,7 @@ function pastDayModal(date) {
 let drag = null, dragJustEnded = false;
 document.addEventListener('pointerdown', e => {
   const b = e.target.closest('.blk[data-kind=task], .blk[data-kind=routine]');
-  if (!b || e.button > 0) return;
+  if (!b || e.button > 0 || e.target.closest('.addin')) return;
   const item = findItem(b.dataset.key, b.dataset.date);
   if (!item) return;
   const r = b.getBoundingClientRect();
