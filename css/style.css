@@ -885,3 +885,8 @@ i.rt-fblue{background:#4d96ff!important}
 .rr{position:relative;display:grid;place-items:center;text-decoration:none;color:inherit}
 .rr b{position:absolute;font-size:10px;font-weight:800}
 @media (max-width:860px){.app.noright .rail{display:none}}
+
+/* Goals panel sits a bit lower, with more air under the heading */
+.right{padding-top:34px}
+#rgoals{display:flex;flex-direction:column;gap:14px}
+#rgoals .rh3{margin-bottom:2px}
