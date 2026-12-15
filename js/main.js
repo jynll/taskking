@@ -100,7 +100,7 @@ const findItem = (key, date) => itemsFor(D.fromIso(date)).find(i => i.key === ke
 const lenOf = i => { let m = D.toMin(i.end) - D.toMin(i.start); if (m <= 0) m += 1440; return m; };
 const fmtMins = m => { const h = Math.floor(m / 60), r = m % 60; return h && r ? `${h}h ${r}m` : h ? `${h}h` : `${r}m`; };
 // colors by kind: goal = yellow, routine = cyan (church in white text), own task = solid blue
-const ROUTINE_TINT = { faith: 'rt-faith', youtube: 'rt-focus', family: 'rt-family', health: 'rt-gym', work: 'rt-focus', focus: 'rt-focus', home: 'rt-home' };
+const ROUTINE_TINT = { faith: 'rt-faith', youtube: 'rt-fblue', family: 'rt-family', health: 'rt-gym', work: 'rt-focus', focus: 'rt-fblue', home: 'rt-home' };
 // routines are see-through glass; my own tasks use the same colours, filled in; a task with no category is white with blue writing
 const clsOf = i => i.cat === 'gcal' ? 'c-gcal' : i.kind === 'goal' ? 'c-goal' : i.kind === 'routine' ? `c-cyan ${ROUTINE_TINT[i.cat] || ''}`
   : ROUTINE_TINT[i.cat] ? `c-cyan ${ROUTINE_TINT[i.cat]} tk` : 'c-cyan t-plain tk';

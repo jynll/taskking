@@ -837,3 +837,11 @@ i.rt-home{background:#ff9f43!important}
 i.t-plain{background:#fff!important;box-shadow:0 0 0 1.5px #2f7bff}
 .frm textarea{width:100%;background:var(--panel2);border:1px solid var(--line2);border-radius:10px;padding:9px 12px;font:inherit;font-size:14px;color:var(--text);outline:0;resize:vertical}
 .tnotes{margin:8px 0 0;font-size:13px;line-height:1.5;color:#c9d6ef;white-space:pre-wrap}
+/* focus: blue */
+.c-cyan.rt-fblue{background:linear-gradient(135deg,rgba(77,150,255,.4),rgba(47,123,255,.18));color:#e3eeff;box-shadow:inset 3px 0 0 #4d96ff}
+.blk.c-cyan.rt-fblue{border-color:rgba(120,175,255,.55)}
+.c-cyan.tk.rt-fblue{background:linear-gradient(135deg,#2f7bff,#2160d8);color:#fff}
+i.rt-fblue{background:#4d96ff!important}
+.rcard.rt-fblue{background:linear-gradient(160deg,rgba(77,150,255,.24),rgba(47,123,255,.06) 60%),rgba(15,22,40,.55);border-color:rgba(120,175,255,.45)}
+.rcard.rt-fblue .ic{background:rgba(77,150,255,.28)}
+.rcard.imp{border-color:rgba(255,210,63,.6)}
