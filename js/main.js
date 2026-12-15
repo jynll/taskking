@@ -1,6 +1,6 @@
 import { state, save, uid, onSave } from './store.js';
 import * as D from './dates.js';
-import { routineOn, repeatLabel, CATS } from './schedule.js';
+import { routineOn, repeatLabel, CATS, timeOn, routineDays, hasDayTimes } from './schedule.js';
 import { gcal, connect, disconnect, fetchRange, syncAll, clientId, account, tokenLeft, markExpired } from './gcal.js';
 import { sync, start as startDrive, queuePush, onRemoteChange, flush, forget } from './drive.js';
 import { CLIENT_ID } from './config.js';
@@ -72,9 +72,9 @@ function itemsFor(d) {
   const s = D.iso(d), out = [], ov = state.overrides;
   // a routine day can be moved on its own (drag in week/day view): state.overrides["id|originalDate"]
   const mk = (r, orig, o) => {
-    const key = `${r.id}|${orig}`;
-    return { kind: 'routine', id: r.id, key, orig, moved: !!o && (o.date !== orig || o.start !== r.start || o.end !== r.end), name: r.name, cat: r.category,
-      start: o ? o.start : r.start, end: o ? o.end : r.end, priority: r.priority, done: !!state.done[key], rep: repeatLabel(r), nudges: r.nudges || [] };
+    const key = `${r.id}|${orig}`, u = timeOn(r, D.fromIso(orig));
+    return { kind: 'routine', id: r.id, key, orig, moved: !!o && (o.date !== orig || o.start !== u.start || o.end !== u.end), name: r.name, cat: r.category,
+      start: o ? o.start : u.start, end: o ? o.end : u.end, priority: r.priority, done: !!state.done[key], rep: repeatLabel(r), nudges: r.nudges || [] };
   };
   for (const r of state.routines) if (routineOn(r, d)) { const o = ov[`${r.id}|${s}`]; if (!o || o.date === s) out.push(mk(r, s, o)); }
   for (const [k, o] of Object.entries(ov)) {
@@ -397,10 +397,11 @@ function renderRoutines() {
     const days = r.repeat === 'monthly' ? '' : `<div class="days">${D.DOW1.map((l, i) => `<span class="${routineOn({ ...r, active: true, since: '' }, D.addDays(D.startOfWeek(D.today()), i)) ? 'on' : ''}">${l}</span>`).join('')}</div>`;
     const sync = !r.sync ? '<span class="badge local">Only here</span>' : r.gcalId && !r.dirty ? '<span class="badge ok">✓ In Google</span>' : '<span class="badge wait">Waits for Google</span>';
     return `<div class="rcard${r.priority ? ' imp' : ''}${r.active ? '' : ' off'}" data-kind="routine" data-id="${r.id}">
-      <div class="rh"><div class="ic">${c.icon}</div><div><b>${r.priority ? '<span class="star">★</span> ' : ''}${esc(r.name)}</b><small>${c.label} · ${D.fmt12(r.start)} – ${D.fmt12(r.end)}</small></div>
+      <div class="rh"><div class="ic">${c.icon}</div><div><b>${r.priority ? '<span class="star">★</span> ' : ''}${esc(r.name)}</b><small>${c.label} · ${hasDayTimes(r) ? 'Times differ by day' : `${D.fmt12(r.start)} – ${D.fmt12(r.end)}`}</small></div>
       <label class="sw" title="Routine on/off"><input type="checkbox" data-act="toggle-active" ${r.active ? 'checked' : ''}><i></i></label></div>
       ${days}
-      <div class="rmeta"><span>${repeatLabel(r)} · ${D.dur(r.start, r.end)}</span>${sync}<button class="lk" data-act="open-item">Edit</button></div></div>`;
+      ${hasDayTimes(r) ? `<div class="dtimes">${routineDays(r).map(w => { const t = r.times?.[w] || r; return `<span><b>${D.DOW[w]}</b> ${D.fmt12(t.start)} – ${D.fmt12(t.end)}</span>`; }).join('')}</div>` : ''}
+      <div class="rmeta"><span>${repeatLabel(r)}${hasDayTimes(r) ? '' : ' · ' + D.dur(r.start, r.end)}</span>${sync}<button class="lk" data-act="open-item">Edit</button></div></div>`;
   }).join('') : '<div class="empty">No routines yet. Add your first one.</div>';
   renderKept();
 }
@@ -420,7 +421,7 @@ function renderKept() {
       const iso = D.iso(d), label = `${r.name} · ${d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}`;
       if (!routineOn(r, d) || iso < (r.since || '')) return `<i class="k ns" title="${esc(label)} · not scheduled"></i>`;
       const ok = !!state.done[`${r.id}|${iso}`];
-      const ov = state.overrides[`${r.id}|${iso}`], end = D.toMin((ov || r).end), st = D.toMin((ov || r).start);
+      const ov = state.overrides[`${r.id}|${iso}`] || timeOn(r, d), end = D.toMin(ov.end), st = D.toMin(ov.start);
       const pending = !ok && D.sameDay(d, t) && (end <= st ? true : nm < end);
       if (!pending) { due++; if (ok) done++; }
       return `<i class="k ${ok ? 'ok' : pending ? 'pend' : 'miss'}" title="${esc(label)} · ${ok ? 'done ✓' : pending ? 'still to do today' : 'missed'}"></i>`;
@@ -605,6 +606,7 @@ function routineForm(r, opts = {}) {
     <div id="daysRow" class="days" style="margin-top:10px">${D.DOW1.map((l, i) => `<button type="button" data-day="${i}" class="${r.days.includes(i) ? 'on' : ''}" title="${D.DOW[i]}">${l}</button>`).join('')}</div>
     <div id="mdRow" style="margin-top:10px"><input type="number" name="monthDay" min="1" max="31" value="${r.monthDay}" style="width:110px"> <span class="note">day of every month</span></div>
     <div class="two"><div><label class="l">Starts</label><input type="time" name="start" value="${r.start}" step="300"></div><div><label class="l">Ends</label><input type="time" name="end" value="${r.end}" step="300"></div></div>
+    <div id="dtRow"><div class="row"><span><b>Different time on some days</b> <span class="opt">e.g. Tue evening, Sat morning</span></span>${sw('dtOn', hasDayTimes(r))}</div><div id="dtList" class="dtlist"></div></div>
     <div class="two"><div><label class="l">Starting from</label><input type="date" name="since" value="${r.since || D.iso(D.today())}"></div>
       <div><label class="l">Ends on <span class="opt">optional</span></label><input type="date" name="until" value="${r.until || ''}"></div></div>
     <div class="chips untilq" style="margin-top:8px"><button type="button" data-until="">No end</button><button type="button" data-until="7">1 week</button><button type="button" data-until="30">1 month</button><button type="button" data-until="90">3 months</button></div>
@@ -616,16 +618,38 @@ function routineForm(r, opts = {}) {
   </form>`, card => {
     const f = card.querySelector('#f');
     const sync = () => { const rep = pick(f, 'repeat'); card.querySelector('#daysRow').style.display = rep === 'weekly' ? 'flex' : 'none'; card.querySelector('#mdRow').style.display = rep === 'monthly' ? 'block' : 'none'; };
-    wireChips(card, sync); sync();
+    // per-day times: one row per day the routine falls on, filled with the usual time until changed
+    const dt = { ...(r.times || {}) };
+    const curDays = () => routineDays({ repeat: pick(f, 'repeat'), days: [...card.querySelectorAll('#daysRow .on')].map(b => Number(b.dataset.day)) });
+    const keepDt = () => card.querySelectorAll('#dtList [data-w]').forEach(row => { dt[row.dataset.w] = { start: row.querySelector('.t1').value, end: row.querySelector('.t2').value }; });
+    const drawDt = () => {
+      keepDt();
+      const ds = curDays(), on = f.dtOn.checked && ds.length > 1;
+      card.querySelector('#dtRow').style.display = ds.length > 1 ? 'block' : 'none';
+      card.querySelector('#dtList').innerHTML = on ? ds.map(w => { const t = dt[w] || { start: f.start.value, end: f.end.value };
+        return `<div class="dtr" data-w="${w}"><b>${D.DOW[w]}</b><input class="t1" type="time" value="${t.start}" step="300" aria-label="${D.DOW[w]} start"><span>to</span><input class="t2" type="time" value="${t.end}" step="300" aria-label="${D.DOW[w]} end"></div>`; }).join('') : '';
+    };
+    const sync2 = () => { sync(); drawDt(); };
+    wireChips(card, sync2); sync2();
+    f.dtOn.onchange = drawDt;
+    // changing the usual time also moves the days that still had the usual time
+    let was = { start: r.start, end: r.end };
+    f.start.onchange = f.end.onchange = () => {
+      card.querySelectorAll('#dtList [data-w]').forEach(row => {
+        if (row.querySelector('.t1').value === was.start && row.querySelector('.t2').value === was.end) { row.querySelector('.t1').value = f.start.value; row.querySelector('.t2').value = f.end.value; }
+      });
+      was = { start: f.start.value, end: f.end.value };
+    };
     wireNudges(card, () => pick(f, 'category'));
     card.querySelectorAll('[data-until]').forEach(b => b.onclick = () => {
       const from = f.since.value ? D.fromIso(f.since.value) : D.today();
       f.until.value = b.dataset.until ? D.iso(D.addDays(from, Number(b.dataset.until) - 1)) : '';
     });
-    card.querySelectorAll('#daysRow button').forEach(b => b.onclick = () => b.classList.toggle('on'));
+    card.querySelectorAll('#daysRow button').forEach(b => b.onclick = () => { b.classList.toggle('on'); drawDt(); });
     card.querySelectorAll('[data-close]').forEach(b => b.onclick = closeModal);
     card.querySelector('[data-del]')?.addEventListener('click', () => askInForm(card, `Delete the routine <b>${esc(r.name)}</b>? It also leaves Google Calendar.`, 'Yes, delete', () => {
       if (r.gcalId) state.gcalDeletes.push(r.gcalId);
+      state.gcalDeletes.push(...Object.values(r.gcalMore || {}));
       state.routines = state.routines.filter(x => x.id !== r.id);
       markDeleted(r.id);
       Object.keys(state.done).forEach(k => k.startsWith(r.id + '|') && delete state.done[k]);
@@ -640,8 +664,17 @@ function routineForm(r, opts = {}) {
       const err = !name ? 'Give the routine a name.' : !start || !end ? 'Set a start and end time.' : start === end ? 'End time must be different from start time.'
         : fd.get('until') && fd.get('until') < (fd.get('since') || D.iso(D.today())) ? 'The end date must be after the start date.'
         : repeat === 'weekly' && !days.length ? 'Pick at least one day.' : repeat === 'monthly' && !(md >= 1 && md <= 31) ? 'Day of month must be 1 – 31.' : '';
+      // own times only for days that differ from the usual time
+      const times = {};
+      let dtErr = '';
+      card.querySelectorAll('#dtList [data-w]').forEach(row => {
+        const a = row.querySelector('.t1').value, b = row.querySelector('.t2').value, w = Number(row.dataset.w);
+        if (!a || !b || a === b) dtErr ||= `${D.DOW[w]}: set a start and end time.`;
+        else if (a !== start || b !== end) times[w] = { start: a, end: b };
+      });
+      if (!err && dtErr) { card.querySelector('#ferr').textContent = dtErr; return; }
       if (err) { card.querySelector('#ferr').textContent = err; return; }
-      const data = { name, category: pick(f, 'category'), repeat, days, monthDay: md || 1, start, end, since: fd.get('since') || D.iso(D.today()), until: fd.get('until') || '', priority: f.priority.checked, sync: f.sync.checked, nudges: readNudges(card), dirty: true };
+      const data = { name, category: pick(f, 'category'), repeat, days, monthDay: md || 1, start, end, times, since: fd.get('since') || D.iso(D.today()), until: fd.get('until') || '', priority: f.priority.checked, sync: f.sync.checked, nudges: readNudges(card), dirty: true };
       if (isNew) state.routines.push({ id: uid(), active: true, gcalId: null, ...data });
       else Object.assign(state.routines.find(x => x.id === r.id), data, { active: true });
       save(); closeModal(); render(); toast(`${isNew ? 'Added' : 'Saved'} routine <b>${esc(name)}</b>`); pushChanges(); opts.onSaved?.();
@@ -880,7 +913,7 @@ function itemSheet(it, date) {
   openModal(`<div class="frm sheet">
     <div class="hd"><div><small>${c.icon} ${c.label}${r ? ` · ↻ ${esc(it.rep)}` : ''}</small><h2>${it.priority ? '<span class="star">★</span> ' : ''}${esc(it.name)}</h2>
       <div class="when">${dl} · ${timeText(it)}${it.allDay ? '' : ' · ' + D.dur(it.start, it.end)}</div></div><button type="button" class="ib" data-close>✕</button></div>
-    ${it.moved ? `<div class="moved"><span>⇄ Moved for this day only (usually ${D.fmt12(r.start)}${it.orig !== date ? `, ${D.DOW[D.wd(D.fromIso(it.orig))]}` : ''})</span><button class="lk" data-reset>Put back</button></div>` : ''}
+    ${it.moved ? `<div class="moved"><span>⇄ Moved for this day only (usually ${D.fmt12(timeOn(r, D.fromIso(it.orig)).start)}${it.orig !== date ? `, ${D.DOW[D.wd(D.fromIso(it.orig))]}` : ''})</span><button class="lk" data-reset>Put back</button></div>` : ''}
     ${it.done || it.focusMin ? `<div class="gain">${it.done ? '<div class="y"><b>✓ Done</b>finished</div>' : ''}${it.focusMin ? `<div><b>${fmtMins(it.focusMin)}</b>focused</div>` : ''}</div>` : ''}
     ${it.refl?.text || it.refl?.mood ? `<div class="rnote"><span class="rl">Your reflection ${it.refl.mood ? MOODS[it.refl.mood] : ''}</span>${esc(it.refl.text || '')}</div>` : ''}
     <div class="acts">
@@ -896,8 +929,9 @@ function itemSheet(it, date) {
     card.querySelector('[data-undone]')?.addEventListener('click', () => { setDone(it, false); closeModal(); toast(`Marked <b>${esc(it.name)}</b> as not done`); });
     card.querySelector('[data-refl]')?.addEventListener('click', () => reflectModal(it, date));
     card.querySelector('[data-reset]')?.addEventListener('click', () => {
-      state.overrides[it.key] = { date: it.orig, start: r.start, end: r.end, dirty: true };
-      save(); closeModal(); render(); pushChanges(); toast(`Put <b>${esc(it.name)}</b> back to ${D.fmt12(r.start)}`);
+      const u = timeOn(r, D.fromIso(it.orig));
+      state.overrides[it.key] = { date: it.orig, start: u.start, end: u.end, dirty: true };
+      save(); closeModal(); render(); pushChanges(); toast(`Put <b>${esc(it.name)}</b> back to ${D.fmt12(u.start)}`);
     });
   });
 }
@@ -1206,14 +1240,18 @@ function moveRoutineDay(it, date, start, end) {
   save(); render(); pushChanges();
   const every = { daily: 'Every day', weekdays: 'Every weekday', weekly: 'Every week', monthly: 'Every month' }[r.repeat] || 'Always';
   toast(`Moved <b>${esc(r.name)}</b> to ${whenText(date, start)} · this day only`, () => {
-    state.overrides[it.key] = prev ? { ...prev, dirty: true } : { date: it.orig, start: r.start, end: r.end, dirty: true };
+    state.overrides[it.key] = prev ? { ...prev, dirty: true } : { date: it.orig, ...timeOn(r, D.fromIso(it.orig)), dirty: true };
     save(); render(); pushChanges();
   }, [{ label: every, fn: () => applyToAll(r, it, date, start, end, prev) }]);
 }
 
 function applyToAll(r, it, date, start, end, prevOverride) {
-  const before = { start: r.start, end: r.end, days: [...r.days], monthDay: r.monthDay };
-  r.start = start; r.end = end;
+  const before = { start: r.start, end: r.end, days: [...r.days], monthDay: r.monthDay, times: r.times ? JSON.parse(JSON.stringify(r.times)) : undefined };
+  const od = D.wd(D.fromIso(it.orig)), nd = D.wd(D.fromIso(date)), usual = timeOn(r, D.fromIso(it.orig));
+  if (hasDayTimes(r)) {   // only that weekday's time changes
+    r.times ||= {}; delete r.times[od];
+    if (start !== r.start || end !== r.end) r.times[nd] = { start, end }; else delete r.times[nd];
+  } else { r.start = start; r.end = end; }
   if (date !== it.orig) {
     if (r.repeat === 'weekly') { const od = D.wd(D.fromIso(it.orig)), nd = D.wd(D.fromIso(date)); r.days = [...new Set(r.days.filter(x => x !== od).concat(nd))].sort((a, b) => a - b); }
     else if (r.repeat === 'monthly') r.monthDay = D.fromIso(date).getDate();
@@ -1222,7 +1260,7 @@ function applyToAll(r, it, date, start, end, prevOverride) {
   r.dirty = true; save(); render(); pushChanges();
   toast(`<b>${esc(r.name)}</b> is now ${esc(repeatLabel(r))} at ${D.fmt12(start)}`, () => {
     Object.assign(r, before, { dirty: true });
-    state.overrides[it.key] = prevOverride ? { ...prevOverride, dirty: true } : { date: it.orig, start: before.start, end: before.end, dirty: true };
+    state.overrides[it.key] = prevOverride ? { ...prevOverride, dirty: true } : { date: it.orig, start: usual.start, end: usual.end, dirty: true };
     save(); render(); pushChanges();
   });
 }

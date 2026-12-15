@@ -16,6 +16,32 @@ export function routineOn(r, d) {
   }
 }
 
+/** Weekdays (0 = Mon) the routine can fall on; none for monthly. */
+export function routineDays(r) {
+  return r.repeat === 'daily' ? [0, 1, 2, 3, 4, 5, 6] : r.repeat === 'weekdays' ? [0, 1, 2, 3, 4] : r.repeat === 'weekly' ? [...r.days].sort((a, b) => a - b) : [];
+}
+
+/** The routine's time on a given day: its own time for that weekday if it has one, else the usual time. */
+export function timeOn(r, d) {
+  const t = r.repeat !== 'monthly' && r.times?.[wd(d)];
+  return t ? { start: t.start, end: t.end } : { start: r.start, end: r.end };
+}
+
+/** Days that share a time, e.g. [{start:'19:45', end:'20:30', days:[1]}, {start:'08:00', ...days:[2,5]}]. The usual time comes first. */
+export function timeGroups(r) {
+  const out = new Map();
+  out.set(`${r.start}-${r.end}`, { start: r.start, end: r.end, days: [], usual: true });
+  for (const w of routineDays(r)) {
+    const t = r.times?.[w] || r, k = `${t.start}-${t.end}`;
+    if (!out.has(k)) out.set(k, { start: t.start, end: t.end, days: [] });
+    out.get(k).days.push(w);
+  }
+  return [...out.values()];
+}
+
+/** True when some days have their own time. */
+export const hasDayTimes = r => r.repeat !== 'monthly' && timeGroups(r).filter(g => g.days.length).length > 1;
+
 /** First date (on/after its start date, and not before today) the routine happens. */
 export function firstOccurrence(r) {
   let d = r.since ? fromIso(r.since) : today();

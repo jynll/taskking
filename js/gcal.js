@@ -1,7 +1,7 @@
 // Google Calendar connection (runs fully in the browser with Google Identity Services).
 import { state, save } from './store.js';
 import { iso, fromIso, addDays, hm } from './dates.js';
-import { firstOccurrence } from './schedule.js';
+import { firstOccurrence, timeGroups, hasDayTimes, timeOn } from './schedule.js';
 import { CLIENT_ID } from './config.js';
 
 const CAL_SCOPE = 'https://www.googleapis.com/auth/calendar.events', DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
@@ -159,10 +159,42 @@ async function remove(id) {
   catch (e) { if (e.status !== 404 && e.status !== 410) throw e; }
 }
 
+/** Google can't give one repeating event different times per day, so a routine whose days differ becomes one event per time. */
 async function syncRoutine(r) {
-  if (!r.sync || !r.active) { if (r.gcalId) { await remove(r.gcalId); r.gcalId = null; } r.dirty = false; return; }
-  await upsert(r, body((r.priority ? '★ ' : '') + r.name, iso(firstOccurrence(r)), r.start, r.end, { recurrence: [rrule(r)], nudges: r.nudges }));
+  r.gcalMore ||= {};
+  if (!r.sync || !r.active) {
+    if (r.gcalId) { await remove(r.gcalId); r.gcalId = null; }
+    for (const id of Object.values(r.gcalMore)) await remove(id);
+    r.gcalMore = {}; r.dirty = false; return;
+  }
+  const name = (r.priority ? '★ ' : '') + r.name;
+  if (!hasDayTimes(r)) {
+    await upsert(r, body(name, iso(firstOccurrence(r)), r.start, r.end, { recurrence: [rrule(r)], nudges: r.nudges }));
+  } else {
+    const keep = {};
+    for (const g of timeGroups(r)) {
+      const part = { ...r, repeat: 'weekly', days: g.days };
+      if (g.usual) {
+        if (!g.days.length) { if (r.gcalId) { await remove(r.gcalId); r.gcalId = null; } continue; }
+        await upsert(r, body(name, iso(firstOccurrence(part)), g.start, g.end, { recurrence: [rrule(part)], nudges: r.nudges }));
+      } else {
+        const k = `${g.start}-${g.end}`, holder = { gcalId: r.gcalMore[k] || null };
+        await upsert(holder, body(name, iso(firstOccurrence(part)), g.start, g.end, { recurrence: [rrule(part)], nudges: r.nudges }));
+        keep[k] = holder.gcalId;
+      }
+    }
+    for (const [k, id] of Object.entries(r.gcalMore)) if (!keep[k]) await remove(id);
+    r.gcalMore = keep;
+  }
+  if (!hasDayTimes(r)) { for (const id of Object.values(r.gcalMore)) await remove(id); r.gcalMore = {}; }
   r.dirty = false;
+}
+
+/** Which Google event holds this routine's day. */
+function eventFor(r, date) {
+  if (!hasDayTimes(r)) return r.gcalId;
+  const t = timeOn(r, fromIso(date));
+  return t.start === r.start && t.end === r.end ? r.gcalId : r.gcalMore?.[`${t.start}-${t.end}`];
 }
 
 async function syncTask(t) {
@@ -185,9 +217,10 @@ async function syncStep(g, st) {
 async function syncOverride(key, o) {
   const [rid, orig] = key.split('|');
   const r = state.routines.find(x => x.id === rid);
-  if (!r || !r.gcalId || !r.sync || !r.active) { o.dirty = false; return; }
+  const evId = r && eventFor(r, orig);
+  if (!r || !evId || !r.sync || !r.active) { o.dirty = false; return; }
   const q = new URLSearchParams({ timeMin: fromIso(orig).toISOString(), timeMax: addDays(fromIso(orig), 1).toISOString(), maxResults: '5' });
-  const res = await api(`${API}/${encodeURIComponent(r.gcalId)}/instances?${q}`);
+  const res = await api(`${API}/${encodeURIComponent(evId)}/instances?${q}`);
   const inst = (res.items || []).find(i => i.status !== 'cancelled');
   if (inst) {
     const b = body((r.priority ? '★ ' : '') + r.name, o.date, o.start, o.end, { nudges: r.nudges });

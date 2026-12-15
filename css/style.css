@@ -761,3 +761,13 @@ i.k.ns{background:rgba(255,255,255,.04)}
 .l .opt{font-weight:500;text-transform:none;letter-spacing:0;color:var(--dim);margin-left:4px}
 .ask{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px;padding:11px 13px;border-radius:12px;border:1px solid rgba(255,143,168,.45);background:rgba(255,143,168,.08);font-size:13px;animation:bubPop .25s ease-out}
 .ask > div{display:flex;gap:6px}
+
+/* per-day routine times */
+.dtlist{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.dtlist:empty{display:none}
+.dtr{display:grid;grid-template-columns:44px 1fr auto 1fr;align-items:center;gap:8px;padding:6px 10px;border-radius:12px;background:rgba(77,163,255,.06);border:1px solid rgba(77,163,255,.18)}
+.dtr b{font-size:13px;color:#cfe3ff}
+.dtr span{font-size:12px;color:var(--mut,#8a97b4)}
+.dtr input{padding:7px 9px}
+.dtimes{display:flex;flex-wrap:wrap;gap:4px 12px;margin:2px 0 8px;font-size:12px;color:#b9c7e3}
+.dtimes b{color:#e8f1ff;font-weight:600;margin-right:2px}
