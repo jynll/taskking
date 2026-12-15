@@ -34,7 +34,7 @@ export function start(item, ms) {
   try { audio ??= new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch { /* ignore */ }
   if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
   const now = Date.now();
-  state.timer = { key: item.key, kind: item.kind, id: item.id, orig: item.orig, name: item.name, priority: !!item.priority,
+  state.timer = { key: item.key, kind: item.kind, id: item.id, orig: item.orig, name: item.name, priority: !!item.priority, cat: item.cat || 'focus',
     total: ms, endAt: now + ms, pausedLeft: null, segStart: now, activeMs: 0, rang: false };
   save(); tick();
 }
@@ -76,7 +76,7 @@ export function setupHTML(item, dateIso) {
   if (!opts.some(o => o[0] === plan) && plan <= 600) opts.push([plan, `${D.dur('00:00', D.fromMin(plan))} (planned)`]);
   const pre = untilEnd ?? plan;
   return `<div class="hd"><div><small>Focus timer</small><h2>${item.priority ? '<span class="star">★</span> ' : ''}${esc(item.name)}</h2></div><button type="button" class="ib" data-close>✕</button></div>
-    <div style="--s:96px;--lt:1.4s;--fill:100%">${cubeHTML()}</div>
+    <div style="--s:96px;--lt:1.4s;--fill:100%">${cubeHTML('cc-' + (item.cat || 'focus'))}</div>
     <label class="l">Finish the task in</label>
     <div class="chips" data-field="len">${opts.map(([m, l]) => `<button type="button" data-m="${m}" class="${m === pre && untilEnd == null ? 'on' : ''}">${l}</button>`).join('')}
       ${untilEnd != null ? `<button type="button" data-m="${untilEnd}" class="on gold">Until ${D.fmt12(item.end)}</button>` : ''}</div>
@@ -88,7 +88,7 @@ export function setupHTML(item, dateIso) {
 export function runningHTML() {
   const t = state.timer;
   return `<div class="hd"><div><small>Focus timer${t.kind === 'routine' ? ' · ↻ routine' : ''}</small><h2>${t.priority ? '<span class="star">★</span> ' : ''}${esc(t.name)}</h2></div><button type="button" class="ib" data-min title="Minimize">–</button></div>
-    <div id="tCube" style="--s:110px">${cubeHTML()}</div>
+    <div id="tCube" style="--s:110px">${cubeHTML('cc-' + (t.cat || 'focus'))}</div>
     <div class="big" id="tBig">--:--</div>
     <div class="sub" id="tSub"></div>
     <div class="acts three"><button type="button" class="btn ghost" data-add>＋15 min</button><button type="button" class="btn pri" data-pause>❚❚ Pause</button><button type="button" class="btn goldb" data-done>✓ Done</button></div>

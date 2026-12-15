@@ -88,14 +88,23 @@ function itemsFor(d) {
     kind: 'task', id: t.id, key: t.id, orig: t.date, name: t.name, cat: t.category, notes: t.notes || '',
     start: t.start, end: t.end, priority: t.priority, done: !!t.done, nudges: t.nudges || [],
   });
-  for (const g of state.goals) for (const st of g.steps) if (st.date === s) out.push({
-    kind: 'goal', id: st.id, gid: g.id, key: 'gs:' + st.id, orig: st.date, name: st.name, goal: g.name, cat: 'goal',
-    start: st.start || '', end: st.end || '', allDay: !st.start, done: !!st.done,
-  });
+  for (const g of state.goals) for (const st of g.steps) if (st.date === s) {
+    const it = { kind: 'goal', id: st.id, gid: g.id, key: 'gs:' + st.id, orig: st.date, name: st.name, goal: g.name, cat: 'goal',
+      start: st.start || '', end: st.end || '', allDay: !st.start, done: !!st.done };
+    const host = !st.start && g.routineId && out.find(x => x.kind === 'routine' && x.id === g.routineId);
+    if (host) {   // placed inside the routine: its position is kept as minutes from the routine's start
+      const rs = D.toMin(host.start), rl = lenOf(host);
+      const len = Math.min(Math.max(st.pos?.len || 60, 15), rl), off = Math.min(Math.max(st.pos?.off || 0, 0), rl - len);
+      Object.assign(it, { start: D.fromMin((rs + off) % 1440), end: D.fromMin((rs + off + len) % 1440), allDay: false, inRoutine: host.key });
+    }
+    out.push(it);
+  }
   for (const e of gcal.events[s] || []) out.push({ ...e, key: 'g:' + e.id, cat: 'gcal' });
   for (const i of out) { i.focusMin = state.focus[i.key] || 0; i.refl = state.reflections[i.key] || null; }
   return out.sort((a, b) => (b.allDay ? 1 : 0) - (a.allDay ? 1 : 0) || D.toMin(a.start || '00:00') - D.toMin(b.start || '00:00'));
 }
+/** The focus timer is only for Focus items (and goal steps). */
+const canTime = i => i && (i.cat === 'focus' || i.kind === 'goal');
 const findItem = (key, date) => itemsFor(D.fromIso(date)).find(i => i.key === key);
 const lenOf = i => { let m = D.toMin(i.end) - D.toMin(i.start); if (m <= 0) m += 1440; return m; };
 const fmtMins = m => { const h = Math.floor(m / 60), r = m % 60; return h && r ? `${h}h ${r}m` : h ? `${h}h` : `${r}m`; };
@@ -209,6 +218,7 @@ function lanes(items) {
     const s = D.toMin(i.start); let e = D.toMin(i.end || i.start); if (e <= s) e = 1440;
     return { ...i, s, e: Math.max(e, s + 20) };
   }).sort((a, b) => a.s - b.s || b.e - a.e);
+  for (const x of ev) if (x.inRoutine) { const host = ev.find(r => r.key === x.inRoutine && !r.cont === !x.cont); if (host) x.inside = host; }
   for (const x of ev) if (x.kind === 'task') {
     const host = ev.find(r => r.kind === 'routine' && !r.cont === !x.cont && r.s <= x.s && x.e <= r.e && r.e - r.s > x.e - x.s);
     if (host) x.inside = host;
@@ -245,14 +255,14 @@ function sleepBands(d) {
 
 function column(d, label = '', opt = {}) {
   const PX = pxPerHour(), s = D.iso(d), tdy = D.sameDay(d, D.today());
-  let h = `<div class="col${tdy ? ' today' : ''}${label ? ' dstart' : ''}" data-date="${s}" style="height:${24 * PX}px">${label ? `<span class="dlab">${label}</span>` : ''}${sleepBands(d)}`;
+  let h = `<div class="col${tdy ? ' today' : ''}${label ? ' dstart' : ''}" data-date="${s}" style="height:${24 * PX}px">${sleepBands(d)}`;
   for (const x of lanes([...carryOver(d), ...itemsFor(d)])) {
     let top = x.s / 60 * PX + 1, ht = Math.max((x.e - x.s) / 60 * PX - 3, 16);
     if (x.inside && !x.cont) { const gap = 20 - (x.s - x.inside.s) / 60 * PX; if (gap > 0) { top += gap; ht = Math.max(ht - gap, 16); } }   // keep the routine's name visible
     const w = 100 / x.lanes, inn = x.inside ? 12 : 0, jn = x.cont && opt.join;
     h += `<div class="blk ${clsOf(x)}${x.done ? ' isdone' : ''}${x.cont ? ' cont' : ''}${jn ? ' joined' : ''}${x.inside ? ' inner' : ''}${opt.join !== undefined && !x.cont && x.e === 1440 && D.toMin(x.end) > 0 ? ' runsj' : ''}${!x.cont && x.e === 1440 && D.toMin(x.end) > 0 ? ' runs' : ''}${isLive(x, d) ? ' live' : ''}${state.timer?.key === x.key ? ' timing' : ''}" data-kind="${x.kind}" data-id="${esc(x.id)}" data-key="${esc(x.key)}" data-date="${x.cont || s}"${x.cont ? ' data-cont="1"' : ''}
       style="top:${top}px;height:${ht}px;left:calc(${x.lane * w}% + ${3 + inn}px);width:calc(${w}% - ${6 + inn * 2}px)" title="${esc(x.name)} · ${x.cont ? `${D.fmt12(x.realStart)} – ${D.fmt12(x.end)} (from ${D.DOW[D.wd(D.fromIso(x.cont))]})` : timeText(x)}">
-      ${jn ? '' : `<b>${x.cont ? '↳ ' : ''}${x.priority ? '★ ' : ''}${esc(x.name)}</b>${x.linkGoal && x.e - x.s >= 30 ? `<span class="gtag" title="Counts toward your goal">🎯 ${esc(x.linkGoal)}</span>` : ''}${x.e - x.s >= 45 ? `<small>${x.cont ? `${D.fmt12(x.realStart)} – ${D.fmt12(x.end)} · from ${D.DOW[D.wd(D.fromIso(x.cont))]}` : `${D.fmt12(x.start)} – ${D.fmt12(x.end)}`}</small>` : ''}${x.kind === 'routine' ? `<span class="rep" title="${x.moved ? 'Moved for this day only' : 'Routine'}">${x.moved ? '⇄' : '↻'}</span>` : ''}`}${x.kind === 'routine' && !x.cont && x.e - x.s >= 60 ? `<button class="addin" data-act="add-inside" title="Add a task inside ${esc(x.name)}">＋</button>` : ''}${!x.cont && x.e < 1440 && (x.kind === 'task' || x.kind === 'routine') ? '<span class="rsz" title="Drag to change the end time"></span>' : ''}</div>`;
+      ${jn ? '' : `<b>${x.cont ? '↳ ' : ''}${x.priority ? '★ ' : ''}${esc(x.name)}</b>${x.linkGoal && x.e - x.s >= 30 ? `<span class="gtag" title="Counts toward your goal">🎯 ${esc(x.linkGoal)}</span>` : ''}${x.e - x.s >= 45 ? `<small>${x.cont ? `${D.fmt12(x.realStart)} – ${D.fmt12(x.end)} · from ${D.DOW[D.wd(D.fromIso(x.cont))]}` : `${D.fmt12(x.start)} – ${D.fmt12(x.end)}`}</small>` : ''}${x.kind === 'routine' ? `<span class="rep" title="${x.moved ? 'Moved for this day only' : 'Routine'}">${x.moved ? '⇄' : '↻'}</span>` : ''}`}${x.kind === 'routine' && !x.cont && x.e - x.s >= 60 ? `<button class="addin" data-act="add-inside" title="Add a task inside ${esc(x.name)}">＋</button>` : ''}${!x.cont && x.e < 1440 && (x.kind === 'task' || x.kind === 'routine' || x.inRoutine) ? '<span class="rsz" title="Drag to change the end time"></span>' : ''}</div>`;
   }
   if (tdy) { const n = new Date(); h += `<div class="now" style="top:${(n.getHours() + n.getMinutes() / 60) * PX}px"></div>`; }
   return h + '</div>';
@@ -289,7 +299,7 @@ function taskRow(i, d) {
     : `<span class="ck off" title="You can check this off on the day">${i.done ? '✓' : ''}</span>`;
   const sub = [timeText(i), i.kind === 'routine' ? (i.moved ? '⇄ moved this day' : `↻ ${i.rep}`) : i.kind === 'gcal' ? 'Google Calendar' : '', i.focusMin ? `◆ ${fmtMins(i.focusMin)} focus` : ''].filter(Boolean).join(' · ');
   const timing = state.timer?.key === i.key;
-  const play = !today || i.kind === 'gcal' || i.allDay || i.done ? '' : `<button class="play${timing ? ' on' : ''}" data-act="timer" aria-label="Focus timer" title="Focus timer">${timing ? '◆' : '▶'}</button>`;
+  const play = !today || !canTime(i) || i.allDay || i.done ? '' : `<button class="play${timing ? ' on' : ''}" data-act="timer" aria-label="Focus timer" title="Focus timer">${timing ? '◆' : '▶'}</button>`;
   const note = i.refl?.text ? `<span class="note1">${i.refl.mood ? MOODS[i.refl.mood] + ' ' : ''}“${esc(i.refl.text)}”</span>` : '';
   return `<div class="task${i.done ? ' done' : ''}${i.kind === 'goal' ? ' goalrow' : ''}${live ? ' now' : ''}" data-kind="${i.kind}" data-id="${esc(i.id)}" data-key="${esc(i.key)}" data-date="${D.iso(d)}">
     ${ck}<div class="t" data-act="open-item"><b>${i.priority ? '<span class="star">★</span> ' : ''}${esc(i.name)}</b><small>${esc(sub)}</small>${note}</div>
@@ -391,7 +401,7 @@ function owlMessages() {
   const out = [];
   out.push({ text: `${h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'}${first ? `, <b>${esc(first)}</b>` : ''}! ${items.length ? `You have <b>${items.length}</b> thing${items.length > 1 ? 's' : ''} today.` : 'Nothing planned yet. Add one small win.'}`, act: items.length ? null : { label: '＋ Add a task', a: 'new-task' } });
   const live = timed.find(i => isLive(i, t));
-  if (live) out.push({ text: `You’re on <b>${esc(live.name)}</b> right now. Finish strong! 💪`, act: { label: '▶ Focus timer', a: 'owl-timer', key: live.key } });
+  if (live) out.push({ text: `You’re on <b>${esc(live.name)}</b> right now. Finish strong! 💪`, act: canTime(live) ? { label: '▶ Focus timer', a: 'owl-timer', key: live.key } : null });
   const nx = timed.filter(i => !i.done && D.toMin(i.start) > nm).sort((a, b) => D.toMin(a.start) - D.toMin(b.start))[0];
   if (nx) { const m = D.toMin(nx.start) - nm; out.push({ text: `Next up: <b>${esc(nx.name)}</b> at ${D.fmt12(nx.start)} <span class="dim">(in ${fmtMins(m)})</span>. You’ve got this.` }); }
   if (items.length) out.push(done === items.length ? { text: `All <b>${done}</b> done today! You kept every promise. 👑`, cheer: true } : { text: `<b>${done} of ${items.length}</b> done today. Every check counts. ✓` });
@@ -956,7 +966,7 @@ function itemSheet(it, date) {
       ${date < D.iso(D.today()) ? `${it.refl?.text ? '<button class="btn ghost" data-refl>📝 Reflection</button>' : ''}${it.done ? '<button class="btn ghost" data-undone>Not done</button>' : '<button class="btn ghost" data-pdone>✓ Mark done</button>'}`
         : !isToday(date) ? (it.refl?.text ? '<button class="btn ghost" data-refl>📝 Reflection</button>' : '')
         : it.done ? '<button class="btn ghost" data-undone>Not done</button><button class="btn pri" data-refl>📝 Reflection</button>'
-        : `<button class="btn ghost" data-done>✓ Done</button><button class="btn pri" data-timer>${timing ? '◆ Open timer' : '▶ Focus timer'}</button>`}
+        : `<button class="btn ghost" data-done>✓ Done</button>${canTime(it) || timing ? `<button class="btn pri" data-timer>${timing ? '◆ Open timer' : '▶ Focus timer'}</button>` : ''}`}
     </div></div>`, card => {
     card.querySelectorAll('[data-close]').forEach(b => b.onclick = closeModal);
     card.querySelector('[data-edit]').onclick = () => { closeModal(); if (r) routineForm(r); else if (it.kind === 'goal') goalForm(state.goals.find(g => g.id === it.gid)); else taskForm(state.tasks.find(t => t.id === it.id)); };
@@ -1218,7 +1228,7 @@ function pastDayModal(date) {
 
 let drag = null, dragJustEnded = false;
 document.addEventListener('pointerdown', e => {
-  const b = e.target.closest('.blk[data-kind=task], .blk[data-kind=routine]');
+  const b = e.target.closest('.blk[data-kind=task], .blk[data-kind=routine], .blk[data-kind=goal]');
   if (!b || e.button > 0 || e.target.closest('.addin')) return;
   const item = findItem(b.dataset.key, b.dataset.date);
   if (!item) return;
@@ -1267,6 +1277,7 @@ function endDrag(e, cancelled) {
   dragJustEnded = true; setTimeout(() => dragJustEnded = false, 50);
   if (cancelled || !d.target) { render(); return; }
   const start = D.fromMin(d.target.start), end = D.fromMin((d.target.start + d.target.len) % 1440), date = d.target.date;
+  if (d.item.inRoutine) { placeInRoutine(d, date); return; }
   if (d.resize) {
     if (end === d.item.end) { render(); return; }
     if (d.item.kind === 'task') {
@@ -1291,6 +1302,24 @@ function endDrag(e, cancelled) {
     return;
   }
   moveRoutineDay(d.item, date, start, end);
+}
+
+/** A goal step inside its routine: moved or resized, it stays within the routine's time. Google keeps the step as an all-day item. */
+function placeInRoutine(d, date) {
+  const [, st] = findGoalStep(d.item.id), host = findItem(d.item.inRoutine, d.date); if (!st || !host) return render();
+  const rs = D.toMin(host.start), rl = lenOf(host), before = st.pos ? { ...st.pos } : null;
+  const cur = { off: (D.toMin(d.item.start) - rs + 1440) % 1440, len: lenOf(d.item) };
+  let pos;
+  if (d.resize) pos = { off: cur.off, len: Math.min(Math.max(d.target.len, 15), rl - cur.off) };
+  else {
+    const shift = date > d.date ? 1440 : date < d.date ? -1440 : 0;
+    pos = { off: Math.min(Math.max(d.target.start + shift - rs, 0), rl - cur.len), len: cur.len };
+  }
+  pos.off = Math.round(pos.off / 15) * 15;
+  if (pos.off === cur.off && pos.len === cur.len) return render();
+  st.pos = pos; save(); render();
+  const t0 = D.fromMin((rs + pos.off) % 1440), t1 = D.fromMin((rs + pos.off + pos.len) % 1440);
+  toast(`<b>${esc(st.name)}</b> · ${D.fmt12(t0)} – ${D.fmt12(t1)} inside <b>${esc(host.name)}</b>`, () => { st.pos = before; save(); render(); });
 }
 
 /** A routine was dropped somewhere else: move only that day, and offer to change every repeat. */
@@ -1812,7 +1841,7 @@ function showNudge() {
   let el = $('#nudge');
   if (!el) { el = document.createElement('div'); el.id = 'nudge'; el.className = 'nudge'; document.body.appendChild(el); }
   el.innerHTML = `<div class="nowl">${owlSVG(92)}</div><div class="nbub"><small>🦉 King reminds you</small><p>${n.plain ? n.text : esc(n.text)}</p>${n.sub ? `<em>${esc(n.sub)}</em>` : ''}
-    <div class="nacts"><button class="btn pri sm" data-nok>Got it ✓</button>${n.item ? '<button class="btn ghost sm" data-nfocus>▶ Timer</button>' : ''}<button class="btn ghost sm" data-nsnz>Snooze 10 min</button></div></div>`;
+    <div class="nacts"><button class="btn pri sm" data-nok>Got it ✓</button>${n.item && canTime(n.item) ? '<button class="btn ghost sm" data-nfocus>▶ Timer</button>' : ''}<button class="btn ghost sm" data-nsnz>Snooze 10 min</button></div></div>`;
   el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
   el.querySelector('.owl').classList.add('cheer');
   const close = () => { el.classList.remove('on'); el.classList.add('off'); setTimeout(() => { el.classList.remove('off'); nudgeQ.shift(); showNudge(); }, 350); };
